@@ -34,10 +34,9 @@ export function readSelectionText(
 
 /** Finds two-digit superscripts in a range that directly follow whole-unit digits. */
 function findSuperscriptCents(range: Range): SuperscriptCents[] {
-  return findSelectedTwoDigitTexts(range).flatMap((textNode) => {
-    const cents = textNode.data;
-    const element = findSuperscriptAncestor(textNode);
-    if (element === null) {
+  return findSelectedSuperscripts(range).flatMap((element) => {
+    const cents = element.textContent;
+    if (!CENTS_PATTERN.test(cents)) {
       return [];
     }
     const whole = TRAILING_DIGITS_PATTERN.exec(getPrecedingText(element))?.[0];
@@ -56,45 +55,31 @@ function findSuperscriptCents(range: Range): SuperscriptCents[] {
 }
 
 /**
- * Collects the selected text nodes that hold exactly two digits, in document order.
- * Subtrees outside the range are skipped whole, so a selection inside a large page never
- * reads the text of elements it does not touch.
+ * Collects the superscript elements that the range touches, in document order. Subtrees outside
+ * the range are skipped whole, so a selection inside a large page never reads the text or style
+ * of elements it does not touch. The digits may span several text nodes, as in
+ * "<sup><span>9</span><span>9</span></sup>", so callers read each superscript's whole text.
  */
-function findSelectedTwoDigitTexts(range: Range): Text[] {
-  const texts: Text[] = [];
+function findSelectedSuperscripts(range: Range): Element[] {
+  const superscripts: Element[] = [];
   const walker = document.createTreeWalker(
     range.commonAncestorContainer,
-    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+    NodeFilter.SHOW_ELEMENT,
     (node) => {
       if (!range.intersectsNode(node)) {
         return NodeFilter.FILTER_REJECT;
       }
-      if (node instanceof Text && CENTS_PATTERN.test(node.data)) {
-        texts.push(node);
+      // The walker only shows elements, so the type check only narrows the type.
+      if (node instanceof Element && isSuperscript(node)) {
+        superscripts.push(node);
+        return NodeFilter.FILTER_REJECT;
       }
       return NodeFilter.FILTER_SKIP;
     },
   );
-  // The filter collects the texts and skips every node, so one call walks the whole range.
+  // The filter collects the superscripts and skips every node, so one call walks the range.
   walker.nextNode();
-  return texts;
-}
-
-/**
- * Returns the superscript that holds only the given digits, as the <sup> in
- * "<sup>99</sup>" or in "<sup><span>99</span></sup>", or null when the digits are not raised.
- */
-function findSuperscriptAncestor(textNode: Text): Element | null {
-  for (
-    let element = textNode.parentElement;
-    element !== null && element.textContent === textNode.data;
-    element = element.parentElement
-  ) {
-    if (isSuperscript(element)) {
-      return element;
-    }
-  }
-  return null;
+  return superscripts;
 }
 
 /** Checks a <sup> element or an element raised with vertical-align: super. */

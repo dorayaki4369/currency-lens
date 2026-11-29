@@ -84,6 +84,15 @@ describe("readSelectionText", () => {
     expect(readSelectionText(select("<p>$19<sup><b>99</b>*</sup></p>"))).toBe("$1999*");
   });
 
+  it("reads cents split across several text nodes in one superscript", () => {
+    expect(
+      readSelectionText(select("<p>$19<sup><span>9</span><span>9</span></sup></p>")),
+    ).toBe("$19.99");
+    expect(readSelectionText(select("<p>$19<sup>9<!-- split -->9</sup></p>"))).toBe(
+      "$19.99",
+    );
+  });
+
   it("does not walk the page for a selection longer than the limit, such as a select-all", () => {
     const sections = Array.from(
       { length: 200 },
@@ -116,7 +125,8 @@ describe("readSelectionText", () => {
     const textContent = vi.spyOn(Element.prototype, "textContent", "get");
 
     expect(readSelectionText(selection)).toBe("$24.95");
-    expect(getComputedStyle).not.toHaveBeenCalled();
+    // Only the selected paragraph is styled; the 400 raised spans around it are not.
+    expect(getComputedStyle.mock.calls.map(([element]) => element.id)).toEqual(["price"]);
     // The superscript and the text before it, not the 400 sections around them.
     expect(textContent.mock.calls.length).toBeLessThan(10);
   });

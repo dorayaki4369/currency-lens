@@ -14,10 +14,15 @@ interface SuperscriptCents {
 /**
  * Reads the selected text, restoring the decimal point that superscript cents leave out.
  * A page may write "$19<sup>99</sup>" for $19.99, which the selection reads as "$1999".
+ * Text longer than maxLength, such as a select-all, is returned without walking the page,
+ * since callers discard it anyway.
  */
-export function readSelectionText(selection: Selection): string {
+export function readSelectionText(
+  selection: Selection,
+  maxLength = Number.POSITIVE_INFINITY,
+): string {
   const text = selection.toString();
-  if (selection.rangeCount === 0) {
+  if (selection.rangeCount === 0 || text.trim().length > maxLength) {
     return text;
   }
 
@@ -29,19 +34,10 @@ export function readSelectionText(selection: Selection): string {
 
 /** Finds two-digit superscripts in a range that directly follow whole-unit digits. */
 function findSuperscriptCents(range: Range): SuperscriptCents[] {
-  const container = range.commonAncestorContainer;
-  const root = container instanceof Element ? container : container.parentElement;
-  if (root === null) {
-    return [];
-  }
-
-  return [root, ...root.querySelectorAll("*")].flatMap((element) => {
-    const cents = element.textContent;
-    if (
-      !CENTS_PATTERN.test(cents) ||
-      !range.intersectsNode(element) ||
-      !isSuperscript(element)
-    ) {
+  return findSelectedTwoDigitTexts(range).flatMap((textNode) => {
+    const cents = textNode.data;
+    const element = findSuperscriptAncestor(textNode);
+    if (element === null) {
       return [];
     }
     const whole = TRAILING_DIGITS_PATTERN.exec(getPrecedingText(element))?.[0];
@@ -57,6 +53,48 @@ function findSuperscriptCents(range: Range): SuperscriptCents[] {
     const occurrence = [...`${before.toString()}${cents}`.matchAll(pattern)].length;
     return occurrence === 0 ? [] : [{ pattern, wholeLength: whole.length, occurrence }];
   });
+}
+
+/**
+ * Collects the selected text nodes that hold exactly two digits, in document order.
+ * Subtrees outside the range are skipped whole, so a selection inside a large page never
+ * reads the text of elements it does not touch.
+ */
+function findSelectedTwoDigitTexts(range: Range): Text[] {
+  const texts: Text[] = [];
+  const walker = document.createTreeWalker(
+    range.commonAncestorContainer,
+    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+    (node) => {
+      if (!range.intersectsNode(node)) {
+        return NodeFilter.FILTER_REJECT;
+      }
+      if (node instanceof Text && CENTS_PATTERN.test(node.data)) {
+        texts.push(node);
+      }
+      return NodeFilter.FILTER_SKIP;
+    },
+  );
+  // The filter collects the texts and skips every node, so one call walks the whole range.
+  walker.nextNode();
+  return texts;
+}
+
+/**
+ * Returns the superscript that holds only the given digits, as the <sup> in
+ * "<sup>99</sup>" or in "<sup><span>99</span></sup>", or null when the digits are not raised.
+ */
+function findSuperscriptAncestor(textNode: Text): Element | null {
+  for (
+    let element = textNode.parentElement;
+    element !== null && element.textContent === textNode.data;
+    element = element.parentElement
+  ) {
+    if (isSuperscript(element)) {
+      return element;
+    }
+  }
+  return null;
 }
 
 /** Checks a <sup> element or an element raised with vertical-align: super. */

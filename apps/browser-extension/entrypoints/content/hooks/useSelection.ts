@@ -28,7 +28,7 @@ export function useSelection(
       return;
     }
 
-    const text = readSelectionText(selection).trim();
+    const text = readSelectionText(selection, MAX_SELECTION_LENGTH).trim();
     const rect = range.getBoundingClientRect();
     if (
       text.length === 0 ||

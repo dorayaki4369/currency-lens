@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readSelectionText } from "@/lib/selection-text";
 
 afterEach(() => {
+  vi.restoreAllMocks();
   window.getSelection()?.removeAllRanges();
   document.body.replaceChildren();
 });
@@ -73,6 +74,51 @@ describe("readSelectionText", () => {
         toString: () => "$19",
       } as unknown as Selection),
     ).toBe("$19");
+  });
+
+  it("finds digits wrapped inside a superscript and skips digits that are not raised", () => {
+    expect(readSelectionText(select("<p>$19<sup><span>99</span></sup></p>"))).toBe(
+      "$19.99",
+    );
+    expect(readSelectionText(select("<p>$19<span>99</span></p>"))).toBe("$1999");
+    expect(readSelectionText(select("<p>$19<sup><b>99</b>*</sup></p>"))).toBe("$1999*");
+  });
+
+  it("does not walk the page for a selection longer than the limit, such as a select-all", () => {
+    const sections = Array.from(
+      { length: 200 },
+      (_, index) => `<section><p>Item ${index} costs $19<sup>99</sup></p></section>`,
+    ).join("");
+    const selection = select(sections);
+    const createTreeWalker = vi.spyOn(document, "createTreeWalker");
+
+    const text = readSelectionText(selection, 1_000);
+
+    expect(text).toBe(selection.toString());
+    expect(text).toContain("$1999");
+    expect(createTreeWalker).not.toHaveBeenCalled();
+  });
+
+  it("reads no text outside the selection when the selected price sits in a large page", () => {
+    const sections = Array.from(
+      { length: 200 },
+      () => '<section><p>$19<span style="vertical-align: super">99</span></p></section>',
+    ).join("");
+    document.body.innerHTML = `${sections}<p id="price">$24<sup>95</sup></p>${sections}`;
+    const range = document.createRange();
+    range.selectNodeContents(document.querySelector("#price")!);
+    // Selecting across the page's top-level children makes the body the common ancestor.
+    range.setStartBefore(document.querySelector("#price")!);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const getComputedStyle = vi.spyOn(window, "getComputedStyle");
+    const textContent = vi.spyOn(Element.prototype, "textContent", "get");
+
+    expect(readSelectionText(selection)).toBe("$24.95");
+    expect(getComputedStyle).not.toHaveBeenCalled();
+    // The superscript and the text before it, not the 400 sections around them.
+    expect(textContent.mock.calls.length).toBeLessThan(10);
   });
 
   it("ignores superscripts outside the selection", () => {

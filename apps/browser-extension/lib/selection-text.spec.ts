@@ -84,6 +84,15 @@ describe("readSelectionText", () => {
     expect(readSelectionText(select("<p>$19<sup><b>99</b>*</sup></p>"))).toBe("$1999*");
   });
 
+  it("finds cents raised inside a raised wrapper that holds other text", () => {
+    expect(
+      readSelectionText(
+        select('<p>$19<sup><span style="vertical-align: super">99</span>*</sup></p>'),
+      ),
+    ).toBe("$19.99*");
+    expect(readSelectionText(select("<p>$19<sup><sup>99</sup></sup></p>"))).toBe("$19.99");
+  });
+
   it("reads cents split across several text nodes in one superscript", () => {
     expect(
       readSelectionText(select("<p>$19<sup><span>9</span><span>9</span></sup></p>")),

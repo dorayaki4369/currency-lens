@@ -72,8 +72,8 @@ function findSelectedSuperscripts(range: Range): Element[] {
       // The walker only shows elements, so the type check only narrows the type.
       if (node instanceof Element && isSuperscript(node)) {
         superscripts.push(node);
-        return NodeFilter.FILTER_REJECT;
       }
+      // A raised wrapper may hold the cents in a raised child, as in "<sup><sup>99</sup>*</sup>".
       return NodeFilter.FILTER_SKIP;
     },
   );

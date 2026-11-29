@@ -37,6 +37,13 @@ describe("selected prices with superscript cents in a real browser", () => {
     });
   });
 
+  it("reads superscript cents split across several elements", () => {
+    expect(detectSelectedPrice("$19<sup><span>9</span><span>9</span></sup>")).toEqual({
+      text: "$19.99",
+      amounts: [19.99],
+    });
+  });
+
   it("reads cents raised with vertical-align across separate elements", () => {
     expect(
       detectSelectedPrice(

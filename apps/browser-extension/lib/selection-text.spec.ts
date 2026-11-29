@@ -131,6 +131,16 @@ describe("readSelectionText", () => {
     expect(textContent.mock.calls.length).toBeLessThan(10);
   });
 
+  it("leaves superscript digits whose whole-unit digits lie before the selection", () => {
+    document.body.innerHTML = "<p>$19<sup>99</sup> now</p>";
+    const range = document.createRange();
+    range.setStartBefore(document.querySelector("sup")!);
+    range.setEndAfter(document.querySelector("p")!.lastChild!);
+    const selection = window.getSelection()!;
+    selection.addRange(range);
+    expect(readSelectionText(selection)).toBe("99 now");
+  });
+
   it("ignores superscripts outside the selection", () => {
     document.body.innerHTML = "<p><span>$19</span><sup>99</sup></p>";
     const range = document.createRange();

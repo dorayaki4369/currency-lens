@@ -14,10 +14,15 @@ interface SuperscriptCents {
 /**
  * Reads the selected text, restoring the decimal point that superscript cents leave out.
  * A page may write "$19<sup>99</sup>" for $19.99, which the selection reads as "$1999".
+ * Text longer than maxLength, such as a select-all, is returned without walking the page,
+ * since callers discard it anyway.
  */
-export function readSelectionText(selection: Selection): string {
+export function readSelectionText(
+  selection: Selection,
+  maxLength = Number.POSITIVE_INFINITY,
+): string {
   const text = selection.toString();
-  if (selection.rangeCount === 0) {
+  if (selection.rangeCount === 0 || text.trim().length > maxLength) {
     return text;
   }
 
@@ -29,19 +34,9 @@ export function readSelectionText(selection: Selection): string {
 
 /** Finds two-digit superscripts in a range that directly follow whole-unit digits. */
 function findSuperscriptCents(range: Range): SuperscriptCents[] {
-  const container = range.commonAncestorContainer;
-  const root = container instanceof Element ? container : container.parentElement;
-  if (root === null) {
-    return [];
-  }
-
-  return [root, ...root.querySelectorAll("*")].flatMap((element) => {
+  return findSelectedSuperscripts(range).flatMap((element) => {
     const cents = element.textContent;
-    if (
-      !CENTS_PATTERN.test(cents) ||
-      !range.intersectsNode(element) ||
-      !isSuperscript(element)
-    ) {
+    if (!CENTS_PATTERN.test(cents)) {
       return [];
     }
     const whole = TRAILING_DIGITS_PATTERN.exec(getPrecedingText(element))?.[0];
@@ -57,6 +52,34 @@ function findSuperscriptCents(range: Range): SuperscriptCents[] {
     const occurrence = [...`${before.toString()}${cents}`.matchAll(pattern)].length;
     return occurrence === 0 ? [] : [{ pattern, wholeLength: whole.length, occurrence }];
   });
+}
+
+/**
+ * Collects the superscript elements that the range touches, in document order. Subtrees outside
+ * the range are skipped whole, so a selection inside a large page never reads the text or style
+ * of elements it does not touch. The digits may span several text nodes, as in
+ * "<sup><span>9</span><span>9</span></sup>", so callers read each superscript's whole text.
+ */
+function findSelectedSuperscripts(range: Range): Element[] {
+  const superscripts: Element[] = [];
+  const walker = document.createTreeWalker(
+    range.commonAncestorContainer,
+    NodeFilter.SHOW_ELEMENT,
+    (node) => {
+      if (!range.intersectsNode(node)) {
+        return NodeFilter.FILTER_REJECT;
+      }
+      // The walker only shows elements, so the type check only narrows the type.
+      if (node instanceof Element && isSuperscript(node)) {
+        superscripts.push(node);
+      }
+      // A raised wrapper may hold the cents in a raised child, as in "<sup><sup>99</sup>*</sup>".
+      return NodeFilter.FILTER_SKIP;
+    },
+  );
+  // The filter collects the superscripts and skips every node, so one call walks the range.
+  walker.nextNode();
+  return superscripts;
 }
 
 /** Checks a <sup> element or an element raised with vertical-align: super. */

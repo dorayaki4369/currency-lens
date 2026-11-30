@@ -36,6 +36,19 @@ describe("parseMoneyAmount", () => {
     expect(parseMoneyAmount("1,234", { pageLocale: "en-US" })).toBe(1_234);
   });
 
+  it("parses Swiss apostrophe grouping only between thousands", () => {
+    expect(parseMoneyAmount("1'099.00", { pageLocale: "de-CH" })).toBe(1_099);
+    expect(parseMoneyAmount("1’234’567,50", { pageLocale: "de-CH" })).toBe(1_234_567.5);
+    expect(parseMoneyAmount("1ʼ099", { pageLocale: "de-CH" })).toBe(1_099);
+    expect(parseMoneyAmount("12'34", { pageLocale: "de-CH" })).toBeNull();
+    expect(parseMoneyAmount("1'234,567.89", { pageLocale: "de-CH" })).toBeNull();
+  });
+
+  it("parses fullwidth digits and separators", () => {
+    expect(parseMoneyAmount("１，０００", { pageLocale: "ja-JP" })).toBe(1_000);
+    expect(parseMoneyAmount("１２．５", { pageLocale: "ja-JP" })).toBe(12.5);
+  });
+
   it("ignores invalid locale hints and tries the next locale", () => {
     expect(
       parseMoneyAmount("1,25", { pageLocale: "not_a_locale", browserLocale: "de-DE" }),
@@ -515,8 +528,8 @@ describe("detectCurrencies with minor units", () => {
   });
 
   it("does not join parts whose value cannot be represented", () => {
-    // Fullwidth digits are not supported as amounts.
-    expect(detectCurrencies("£3 ２０p")).toEqual([]);
+    // Thai digits are not supported as amounts.
+    expect(detectCurrencies("£3 ๒๐p")).toEqual([]);
     const detections = detectCurrencies(`$${"9".repeat(400)} and 50 cents`);
     expect(detections.length).toBeGreaterThan(0);
     expect(detections.every(({ amount }) => Number.isFinite(amount))).toBe(true);
@@ -643,3 +656,256 @@ function detect(text: string, pageLocale: string): [number, string][] {
     currencyCode,
   ]);
 }
+
+describe("detectCurrencies with number formats found on real sites", () => {
+  it("reads Swiss apostrophe grouping as one amount", () => {
+    for (const text of ["CHF1'099", "Vorheriger Preis CHF 1'099.00"]) {
+      expect(detectCurrencies(text, { pageLocale: "de-CH" })).toMatchObject([
+        { amount: 1_099, currencyCode: "CHF" },
+      ]);
+    }
+    expect(detectCurrencies("CHF 1’234.50", { pageLocale: "de-CH" })).toMatchObject([
+      { amount: 1_234.5, currencyCode: "CHF" },
+    ]);
+    expect(detectCurrencies("1'234.56 CHF", { pageLocale: "de-CH" })).toMatchObject([
+      { amount: 1_234.56, currencyCode: "CHF", originalText: "1'234.56 CHF" },
+    ]);
+  });
+
+  it("does not read a fragment of malformed apostrophe grouping", () => {
+    expect(detectCurrencies("CHF 12'34", { pageLocale: "de-CH" })).toEqual([]);
+  });
+
+  it("reads Indian lakh grouping for South Asian currencies only", () => {
+    expect(detectCurrencies("M.R.P: ₹1,24,990", { pageLocale: "en-IN" })).toMatchObject([
+      { amount: 124_990, currencyCode: "INR" },
+    ]);
+    expect(detectCurrencies("₹12,34,567.89", { pageLocale: "en-IN" })).toMatchObject([
+      { amount: 1_234_567.89, currencyCode: "INR" },
+    ]);
+    expect(detectCurrencies("$1,23,456", { pageLocale: "en-US" })).toEqual([]);
+  });
+
+  it("reads three digits after one separator as grouping for currencies without decimals", () => {
+    expect(detectCurrencies("990.000₫", { pageLocale: "ja" })).toMatchObject([
+      { amount: 990_000, currencyCode: "VND" },
+    ]);
+    expect(detectCurrencies("990.000 VND", { pageLocale: "en" })).toMatchObject([
+      { amount: 990_000, currencyCode: "VND" },
+    ]);
+    expect(detectCurrencies("990,000 VND", { pageLocale: "de-DE" })).toMatchObject([
+      { amount: 990_000, currencyCode: "VND" },
+    ]);
+  });
+
+  it("keeps decimals for currencies with minor units and amounts with magnitudes", () => {
+    expect(detectCurrencies("$1.500", { pageLocale: "en-US" })).toMatchObject([
+      { amount: 1.5, currencyCode: "USD" },
+    ]);
+    expect(detectCurrencies("1.234億円", { pageLocale: "ja-JP" })).toMatchObject([
+      { amount: 123_400_000, currencyCode: "JPY" },
+    ]);
+    expect(detectCurrencies("0.500 JPY", { pageLocale: "en-US" })).toMatchObject([
+      { amount: 0.5, currencyCode: "JPY" },
+    ]);
+    expect(detectCurrencies("1.500銭", { pageLocale: "en-US" })).toMatchObject([
+      { amount: 0.015, currencyCode: "JPY" },
+    ]);
+  });
+
+  it("joins the digits after 千 into the group before a larger unit", () => {
+    expect(
+      detectCurrencies("원베일리 84㎡ 보유세 2천800만원", { pageLocale: "ko" }),
+    ).toMatchObject([{ amount: 28_000_000, currencyCode: "KRW" }]);
+    expect(detectCurrencies("2千800万円", { pageLocale: "ja" })).toMatchObject([
+      { amount: 28_000_000, currencyCode: "JPY" },
+    ]);
+    expect(detectCurrencies("1億2千300万円", { pageLocale: "ja" })).toMatchObject([
+      { amount: 123_000_000, currencyCode: "JPY" },
+    ]);
+  });
+
+  it("does not join digits that leave a unit out after 千", () => {
+    expect(detectCurrencies("2千80万円", { pageLocale: "ja" })).toEqual([]);
+    expect(detectCurrencies("2千8.5万円", { pageLocale: "ja" })).toEqual([]);
+  });
+
+  it("reads fullwidth digits and separators", () => {
+    for (const text of ["１，０００円", "￥１，０００", "１０００円"]) {
+      expect(detectCurrencies(text, { pageLocale: "ja" })).toMatchObject([
+        { amount: 1_000, currencyCode: "JPY" },
+      ]);
+    }
+  });
+
+  it("joins a grouped fullwidth or apostrophe main amount with its minor amount", () => {
+    expect(detectCurrencies("１，２３４円25銭", { pageLocale: "ja-JP" })).toMatchObject([
+      { amount: 1_234.25, currencyCode: "JPY", originalText: "１，２３４円25銭" },
+    ]);
+    expect(detectCurrencies("1'234円25銭", { pageLocale: "ja-JP" })).toMatchObject([
+      { amount: 1_234.25, currencyCode: "JPY" },
+    ]);
+  });
+});
+
+describe("detectCurrencies with symbols and names found on real sites", () => {
+  it("reads an attached T as trillion", () => {
+    expect(detectCurrencies("$2.189T", { pageLocale: "en" })).toMatchObject([
+      { amount: 2_189_000_000_000, currencyCode: "USD" },
+    ]);
+    expect(
+      detectCurrencies("¥340.94T", { pageLocale: "en", browserLocale: "ja-JP" }),
+    ).toMatchObject([{ amount: 340_940_000_000_000, currencyCode: "JPY" }]);
+    expect(detectCurrencies("$5 T-shirts", { pageLocale: "en" })).toMatchObject([
+      { amount: 5, currencyCode: "USD" },
+    ]);
+  });
+
+  it("does not read a single letter attached to a number as a currency", () => {
+    expect(detectCurrencies("$50 / month per 25K redirects", { pageLocale: "en" })).toEqual(
+      [expect.objectContaining({ amount: 50, currencyCode: "USD" })],
+    );
+    expect(detectCurrencies("2.189T")).toEqual([]);
+    expect(detectCurrencies("100 K")).toMatchObject([{ amount: 100, currencyCode: "MMK" }]);
+    expect(detectCurrencies("K100")).toMatchObject([{ amount: 100, currencyCode: "MMK" }]);
+  });
+
+  it.each([
+    ["1.699,00 TL", "tr-TR", "TRY", 1_699],
+    ["229.999 TL", "tr-TR", "TRY", 229_999],
+    ["RMB 15,999", "zh-CN", "CNY", 15_999],
+    ["CN¥100", "en", "CNY", 100],
+    ["JP¥100", "en", "JPY", 100],
+    ["Mex$ 999.00", "es", "MXN", 999],
+    ["MX$10", "en", "MXN", 10],
+    ["COL$ 199.000,00", "es", "COP", 199_000],
+    ["CLP$39.999", "es", "CLP", 39_999],
+    ["$U1.599,00", "es", "UYU", 1_599],
+    ["S/. 99.00", "es", "PEN", 99],
+    ["Từ 64.999.000đ", "vi-VN", "VND", 64_999_000],
+    ["1,250,000 VNĐ", "vi", "VND", 1_250_000],
+    ["₦5,000", "en", "NGN", 5_000],
+    ["E£100", "en", "EGP", 100],
+    ["Fr. 12.50", "de-CH", "CHF", 12.5],
+    ["SFr. 12.50", "de-CH", "CHF", 12.5],
+    ["kr. 1.234,00", "da-DK", "DKK", 1_234],
+    ["Bs. 100", "es", "BOB", 100],
+    ["3199 руб", "ru", "RUB", 3_199],
+    ["100 грн", "uk", "UAH", 100],
+    ["229.00 SR", "en", "SAR", 229],
+    ["19.99 KD", "en", "KWD", 19.99],
+    ["239.00 QR", "en", "QAR", 239],
+  ] as const)("reads %s on a %s page as %s", (text, pageLocale, currencyCode, amount) => {
+    expect(detectCurrencies(text, { pageLocale })).toMatchObject([
+      { amount, currencyCode },
+    ]);
+  });
+
+  it("reads two-letter abbreviation symbols only after a spaced amount at the end of a phrase", () => {
+    expect(detectCurrencies("239.00 QR, 19.99 KD", { pageLocale: "en" })).toMatchObject([
+      { amount: 239, currencyCode: "QAR" },
+      { amount: 19.99, currencyCode: "KWD" },
+    ]);
+    for (const text of ["5 QR codes", "QR 239", "229.00SR", "5 KD ratio"]) {
+      expect(detectCurrencies(text, { pageLocale: "en" })).toEqual([]);
+    }
+  });
+
+  it("resolves Rs by the page region and the user's interpretation", () => {
+    expect(detectCurrencies("Rs. 1,567", { pageLocale: "en-PK" })).toMatchObject([
+      { amount: 1_567, currencyCode: "PKR" },
+    ]);
+    expect(detectCurrencies("Rs 500", { pageLocale: "en-LK" })).toMatchObject([
+      { currencyCode: "LKR" },
+    ]);
+    expect(detectCurrencies("Rs. 399", { pageLocale: "en" })).toMatchObject([
+      { currencyCode: "INR" },
+    ]);
+    expect(
+      detectCurrencies("Rs. 399", { pageLocale: "en", symbolOverrides: { "Rs.": "NPR" } }),
+    ).toMatchObject([{ currencyCode: "NPR" }]);
+  });
+
+  it.each([
+    ["一笔8000万美元首付款", "zh-CN", "USD", 80_000_000],
+    ["一夜暴涨3.3万亿美元", "zh-CN", "USD", 3_300_000_000_000],
+    ["37,830美元", "zh-TW", "USD", 37_830],
+    ["4,750億美元", "zh-TW", "USD", 475_000_000_000],
+    ["10亿美元", "zh-CN", "USD", 1_000_000_000],
+    ["60,984新台幣", "zh-TW", "TWD", 60_984],
+    ["100欧元", "zh-CN", "EUR", 100],
+    ["100日圓", "zh-TW", "JPY", 100],
+    ["100英鎊", "zh-HK", "GBP", 100],
+    ["100韩元", "zh-CN", "KRW", 100],
+    ["100港幣", "zh-HK", "HKD", 100],
+    ["100澳元", "zh-CN", "AUD", 100],
+    ["100加元", "zh-CN", "CAD", 100],
+  ] as const)(
+    "reads the Chinese amount %s on a %s page as %s",
+    (text, pageLocale, currencyCode, amount) => {
+      expect(detectCurrencies(text, { pageLocale })).toMatchObject([
+        { amount, currencyCode },
+      ]);
+    },
+  );
+
+  it("reads $ as the Taiwan or Singapore dollar on those pages only", () => {
+    expect(detectCurrencies("$3,290", { pageLocale: "zh-TW" })).toMatchObject([
+      { amount: 3_290, currencyCode: "TWD" },
+    ]);
+    expect(detectCurrencies("$12.90", { pageLocale: "en-SG" })).toMatchObject([
+      { amount: 12.9, currencyCode: "SGD" },
+    ]);
+    expect(detectCurrencies("$12.90", { pageLocale: "en-US" })).toMatchObject([
+      { currencyCode: "USD" },
+    ]);
+  });
+});
+
+describe("detectCurrencies with text that is not a price", () => {
+  it("does not read a percentage as an amount", () => {
+    expect(detectCurrencies("BTC 56.5%")).toEqual([]);
+    expect(detectCurrencies("EUR 5 %")).toEqual([]);
+    expect(detectCurrencies("47.49 AED\n37.99 AED\n20% OFF")).toMatchObject([
+      { amount: 47.49, currencyCode: "AED" },
+      { amount: 37.99, currencyCode: "AED" },
+    ]);
+  });
+
+  it("does not read a zero-padded model number as an amount", () => {
+    expect(
+      detectCurrencies("BELKIN 頭戴式無線降噪耳機 (AUD008)", { pageLocale: "zh-TW" }),
+    ).toEqual([]);
+    expect(detectCurrencies("0.5 USD")).toMatchObject([{ amount: 0.5 }]);
+  });
+
+  it("does not read a parenthesized year before a currency as an amount", () => {
+    expect(detectCurrencies("Worldwide gross (2025 $)", { pageLocale: "en" })).toEqual([]);
+    expect(detectCurrencies("(1999 USD)")).toEqual([]);
+    expect(detectCurrencies("2025 $", { pageLocale: "fr-CA" })).toMatchObject([
+      { amount: 2_025 },
+    ]);
+    expect(detectCurrencies("($2025)", { pageLocale: "en-US" })).toMatchObject([
+      { amount: 2_025 },
+    ]);
+  });
+
+  it("does not drop the minus sign of a negative amount", () => {
+    for (const text of ["-$517.86M", "Loss: -$5", "−€5", "-5 USD", "-$5 and 50 cents"]) {
+      expect(detectCurrencies(text, { pageLocale: "en-US" })).toEqual([]);
+    }
+    for (const text of ["▲1,000円", "△500円"]) {
+      expect(detectCurrencies(text, { pageLocale: "ja-JP" })).toEqual([]);
+    }
+  });
+
+  it("keeps a hyphen that joins a range or a word", () => {
+    expect(detectCurrencies("$10-$20", { pageLocale: "en-US" })).toMatchObject([
+      { amount: 10 },
+      { amount: 20 },
+    ]);
+    expect(detectCurrencies("item-$5", { pageLocale: "en-US" })).toMatchObject([
+      { amount: 5 },
+    ]);
+  });
+});

@@ -1,6 +1,10 @@
 import type { CurrencyCode } from "@cl/currency";
 import { z } from "zod/v4";
 import {
+  getSignificantFractionDigits,
+  MAX_AMOUNT_FRACTION_DIGITS,
+} from "./amount-precision.ts";
+import {
   MAX_FAVORITE_CURRENCIES,
   currencyCodeSchema,
   getCurrencyMetadata,
@@ -62,7 +66,7 @@ export const convertedResultSchema = z
     toCurrency: currencyCodeSchema,
     convertedAmount: finiteRateValueStringSchema,
     rate: finiteRateValueStringSchema,
-    fractionDigits: z.number().int().min(0).max(MAX_CRYPTO_FRACTION_DIGITS),
+    fractionDigits: z.number().int().min(0).max(MAX_AMOUNT_FRACTION_DIGITS),
   })
   .strict();
 
@@ -182,7 +186,10 @@ export function convertCurrencyBatch(
   );
 }
 
-/** Formats a converted value according to ISO minor units, capping crypto precision at eight digits. */
+/**
+ * Formats a converted value according to ISO minor units, capping crypto precision at eight
+ * digits, and widens an amount below one unit until two significant digits show.
+ */
 export function formatCurrencyAmount(
   value: number,
   currencyCode: CurrencyCode,
@@ -192,9 +199,9 @@ export function formatCurrencyAmount(
   }
 
   const metadata = getCurrencyMetadata(currencyCode);
-  const fractionDigits = Math.min(
-    metadata.minorUnit ?? MAX_CRYPTO_FRACTION_DIGITS,
-    MAX_CRYPTO_FRACTION_DIGITS,
+  const fractionDigits = getSignificantFractionDigits(
+    value,
+    Math.min(metadata.minorUnit ?? MAX_CRYPTO_FRACTION_DIGITS, MAX_CRYPTO_FRACTION_DIGITS),
   );
   const fixedValue = value.toFixed(fractionDigits);
   const formattedValue =

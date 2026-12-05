@@ -138,6 +138,8 @@ export const ko = {
     settingsHeading: "설정",
     sourceAmount: "금액",
     sourceAmountInvalid: "0보다 큰 금액을 입력하세요.",
+    sourceLowerAmount: "최소 금액",
+    sourceUpperAmount: "최대 금액",
     sourceCurrency: "통화",
     sourceHeading: "원래 금액",
     storeChrome: "Chrome 웹 스토어",

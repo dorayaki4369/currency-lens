@@ -269,6 +269,22 @@ describe("convertCurrencyBatch", () => {
     });
   });
 
+  it("converts both ends of a range, keeping each end's source index", () => {
+    const results = convertCurrencyBatch(
+      makeCache(),
+      [
+        { amount: 10, currencyCode: code("USD") },
+        { amount: 20, currencyCode: code("USD") },
+      ],
+      [code("EUR")],
+    );
+
+    expect(results).toMatchObject([
+      { amount: 10, sourceIndex: 0, status: "converted", toCurrency: "EUR" },
+      { amount: 20, sourceIndex: 1, status: "converted", toCurrency: "EUR" },
+    ]);
+  });
+
   it("rejects a batch beyond the public limits", () => {
     expect(() =>
       convertCurrencyBatch(
@@ -276,10 +292,11 @@ describe("convertCurrencyBatch", () => {
         [
           { amount: 1, currencyCode: code("USD") },
           { amount: 2, currencyCode: code("USD") },
+          { amount: 3, currencyCode: code("USD") },
         ],
         [code("EUR")],
       ),
-    ).toThrow(/At most 1 amount/u);
+    ).toThrow(/At most 2 amounts/u);
   });
 
   it("rejects too many, duplicate, and invalid conversion inputs", () => {

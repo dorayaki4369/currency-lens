@@ -141,6 +141,8 @@ export const fr = {
     settingsHeading: "Paramètres",
     sourceAmount: "Montant",
     sourceAmountInvalid: "Saisissez un montant supérieur à 0.",
+    sourceLowerAmount: "Montant minimum",
+    sourceUpperAmount: "Montant maximum",
     sourceCurrency: "Devise",
     sourceHeading: "Original",
     storeChrome: "Chrome Web Store",

@@ -7,8 +7,9 @@ import {
 } from "@/components/conversion/ConvertedAmount";
 import { selectQuickConversionTarget, type Config } from "@/lib/currency";
 import type { DetectedCurrency } from "@/lib/currency-detection";
-import { formatCurrencyAmount, type UiLocale } from "@/lib/i18n";
+import { formatCurrencyAmount, getRangeSeparator, type UiLocale } from "@/lib/i18n";
 import type { ConvertCurrenciesResponse } from "@/lib/messages";
+import type { ConversionResult } from "@/lib/rates";
 import type { QuickConversion } from "@/entrypoints/content/components/FloatingIcon";
 import { useConversion } from "@/entrypoints/content/hooks/useConversion";
 
@@ -25,6 +26,7 @@ export function useQuickConversion(
 ): QuickConversion | null {
   const { convert, data, error, reset } = useConversion();
   const amount = detection?.amount;
+  const upperAmount = detection?.upperAmount;
   const sourceCurrency = detection?.currencyCode;
   const targetCurrency =
     sourceCurrency === undefined || config === null
@@ -36,20 +38,54 @@ export function useQuickConversion(
       reset();
       return;
     }
-    void convert({ amount, currencyCode: sourceCurrency }, [targetCurrency]);
-  }, [amount, convert, reset, sourceCurrency, targetCurrency]);
+    void convert(
+      {
+        amount,
+        currencyCode: sourceCurrency,
+        ...(upperAmount === undefined ? {} : { upperAmount }),
+      },
+      [targetCurrency],
+    );
+  }, [amount, convert, reset, sourceCurrency, targetCurrency, upperAmount]);
 
-  // A result from an earlier selection must not label the current one.
-  const result = data?.results.find(
-    (candidate) =>
-      candidate.amount === amount &&
-      candidate.fromCurrency === sourceCurrency &&
-      candidate.toCurrency === targetCurrency,
+  const { result, upperResult } = selectResults(
+    data?.results ?? [],
+    detection,
+    targetCurrency,
   );
-  const current = result?.status === "converted" ? toQuickConversion(result, locale) : null;
+  const current =
+    result?.status === "converted" &&
+    (upperResult === undefined || upperResult.status === "converted")
+      ? toQuickConversion(result, upperResult, locale)
+      : null;
   // Until the current selection's result or failure arrives, the previous amount rolls into it.
   const held = useHeldAmount(current, getConversionPhase(targetCurrency, result, error));
   return selectShownConversion(held, targetCurrency);
+}
+
+/**
+ * Finds the results for the current selection, so a result from an earlier selection does not
+ * label it. A range has its result once both ends do, which arrive in the same response.
+ */
+function selectResults(
+  results: readonly ConversionResult[],
+  detection: DetectedCurrency | undefined,
+  targetCurrency: CurrencyCode | null,
+): { readonly result?: ConversionResult; readonly upperResult?: ConversionResult } {
+  const findResult = (sourceIndex: number, sourceAmount: number | undefined) =>
+    results.find(
+      (candidate) =>
+        candidate.sourceIndex === sourceIndex &&
+        candidate.amount === sourceAmount &&
+        candidate.fromCurrency === detection?.currencyCode &&
+        candidate.toCurrency === targetCurrency,
+    );
+  const result = findResult(0, detection?.amount);
+  if (detection?.upperAmount === undefined) {
+    return result === undefined ? {} : { result };
+  }
+  const upperResult = findResult(1, detection.upperAmount);
+  return result === undefined || upperResult === undefined ? {} : { result, upperResult };
 }
 
 /** Treats a missing result without an error as a conversion still on its way. */
@@ -64,21 +100,42 @@ function getConversionPhase(
   return result === undefined && error === null ? "pending" : "settled";
 }
 
-/** Formats a converted result with the target currency's symbol and fraction digits. */
-function toQuickConversion(result: ConvertedResult, locale: UiLocale): QuickConversion {
+/**
+ * Formats a converted result, and the upper end of a range, with the target currency's symbol
+ * and fraction digits.
+ */
+function toQuickConversion(
+  result: ConvertedResult,
+  upperResult: ConvertedResult | undefined,
+  locale: UiLocale,
+): QuickConversion {
   return {
     amount: {
-      text: formatCurrencyAmount(
-        result.convertedAmount,
-        result.toCurrency,
-        result.fractionDigits,
-        locale,
-      ),
+      text: formatResultAmount(result, locale),
       value: Number(result.convertedAmount),
+      ...(upperResult === undefined
+        ? {}
+        : {
+            upper: {
+              separator: getRangeSeparator(locale),
+              text: formatResultAmount(upperResult, locale),
+              value: Number(upperResult.convertedAmount),
+            },
+          }),
     },
     currencyCode: result.toCurrency,
     pending: false,
   };
+}
+
+/** Formats one converted amount with its currency's symbol and fraction digits. */
+function formatResultAmount(result: ConvertedResult, locale: UiLocale): string {
+  return formatCurrencyAmount(
+    result.convertedAmount,
+    result.toCurrency,
+    result.fractionDigits,
+    locale,
+  );
 }
 
 /** Shows a held amount only while it still belongs to the current conversion target. */

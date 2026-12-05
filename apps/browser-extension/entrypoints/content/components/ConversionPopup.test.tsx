@@ -653,6 +653,104 @@ describe("ConversionPopup", () => {
     ).not.toBeNull();
   });
 
+  it("shows both ends of a range and edits either of them", () => {
+    const onSourceChange = vi.fn<(source: ConversionSource | null) => void>();
+    const rangeDetection: DetectedCurrency = { ...DETECTION, upperAmount: 240 };
+    const rangeData: ConversionPopupData = {
+      ...CONVERSION_DATA,
+      results: [
+        CONVERTED_RESULT,
+        { ...CONVERTED_RESULT, amount: 240, convertedAmount: "37800", sourceIndex: 1 },
+      ],
+    };
+    const { rerender } = render(
+      <ConversionPopup
+        data={rangeData}
+        detection={rangeDetection}
+        error={null}
+        floatingStyles={{}}
+        loading={false}
+        locale="en"
+        onClose={vi.fn<() => void>()}
+        onSourceChange={onSourceChange}
+        setFloating={vi.fn<(element: HTMLElement | null) => void>()}
+        visible
+      />,
+    );
+    const targetRow = document.querySelector('[data-currency-code="JPY"]');
+
+    expect(
+      targetRow?.querySelector('[data-slot="animated-number-label"]')?.textContent,
+    ).toBe("18,900.00");
+    expect(
+      targetRow?.querySelector('[data-slot="converted-amount-separator"]')?.textContent,
+    ).toBe("–");
+    expect(
+      targetRow?.querySelector('[data-slot="converted-amount-upper"]')?.textContent,
+    ).toContain("37,800.00");
+    expect(
+      screen.getByRole<HTMLInputElement>("spinbutton", { name: "Maximum amount" }).value,
+    ).toBe("240");
+
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Maximum amount" }), {
+      target: { value: "300" },
+    });
+    expect(onSourceChange).toHaveBeenLastCalledWith({
+      ...rangeDetection,
+      upperAmount: 300,
+    });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Minimum amount" }), {
+      target: { value: "150" },
+    });
+    expect(onSourceChange).toHaveBeenLastCalledWith({
+      ...rangeDetection,
+      amount: 150,
+      upperAmount: 300,
+    });
+
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Maximum amount" }), {
+      target: { value: "" },
+    });
+    expect(onSourceChange).toHaveBeenLastCalledWith(null);
+    expect(screen.getAllByText("-")).toHaveLength(1);
+
+    // A range waits for both ends while its conversion is on its way.
+    rerender(
+      <ConversionPopup
+        data={null}
+        detection={rangeDetection}
+        error={null}
+        floatingStyles={{}}
+        loading
+        locale="en"
+        onClose={vi.fn<() => void>()}
+        onSourceChange={onSourceChange}
+        setFloating={vi.fn<(element: HTMLElement | null) => void>()}
+        targetCurrencies={["JPY"]}
+        visible
+      />,
+    );
+    expect(screen.getByRole("spinbutton", { name: "Maximum amount" })).toBeDefined();
+
+    // A new single-amount selection leaves the range for one amount field.
+    rerender(
+      <ConversionPopup
+        data={CONVERSION_DATA}
+        detection={DETECTION}
+        error={null}
+        floatingStyles={{}}
+        loading={false}
+        locale="en"
+        onClose={vi.fn<() => void>()}
+        onSourceChange={onSourceChange}
+        setFloating={vi.fn<(element: HTMLElement | null) => void>()}
+        visible
+      />,
+    );
+    expect(screen.getByRole("spinbutton", { name: "Amount" })).toBeDefined();
+    expect(screen.queryByRole("spinbutton", { name: "Maximum amount" })).toBeNull();
+  });
+
   it("ignores conversion results belonging to any later source amount", () => {
     const mixedSourceData: ConversionPopupData = {
       ...CONVERSION_DATA,

@@ -17,14 +17,17 @@ const INITIAL_STATE: ConversionState = {
   error: null,
 };
 
-/** Owns the validated single-amount request used by the in-page lens. */
+/** Owns the validated request for one amount or both ends of a range in the in-page lens. */
 export function useConversion() {
   const [state, setState] = useState<ConversionState>(INITIAL_STATE);
   const requestGeneration = useRef(0);
 
   const convert = useCallback(
     async (
-      detectedCurrency: Pick<DetectedCurrency, "amount" | "currencyCode"> | null,
+      detectedCurrency: Pick<
+        DetectedCurrency,
+        "amount" | "currencyCode" | "upperAmount"
+      > | null,
       targetCurrencies: readonly CurrencyCode[],
     ) => {
       const generation = requestGeneration.current + 1;
@@ -41,12 +44,7 @@ export function useConversion() {
         const response = await sendMessage({
           type: messageTypes.CONVERT_CURRENCIES,
           payload: {
-            amounts: [
-              {
-                amount: detectedCurrency.amount,
-                currencyCode: detectedCurrency.currencyCode,
-              },
-            ],
+            amounts: getConversionAmounts(detectedCurrency),
             targetCurrencies: [...targetCurrencies],
           },
         });
@@ -78,4 +76,17 @@ export function useConversion() {
   }, []);
 
   return { ...state, convert, reset };
+}
+
+/** Lists the amount, then the upper end of a range, as the request's source amounts. */
+function getConversionAmounts(
+  detectedCurrency: Pick<DetectedCurrency, "amount" | "currencyCode" | "upperAmount">,
+) {
+  const { amount, currencyCode, upperAmount } = detectedCurrency;
+  return upperAmount === undefined
+    ? [{ amount, currencyCode }]
+    : [
+        { amount, currencyCode },
+        { amount: upperAmount, currencyCode },
+      ];
 }

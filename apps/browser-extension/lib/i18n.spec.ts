@@ -2,6 +2,7 @@ import { readdir } from "node:fs/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   formatConvertedAmount,
+  getRangeSeparator,
   formatCurrencyAmount,
   getCurrencyDisplayName,
   getRegionDisplayNames,
@@ -151,6 +152,17 @@ describe("formatCurrencyAmount", () => {
 
   it("appends codes that Intl cannot format as a currency", () => {
     expect(formatCurrencyAmount("1.5", "DASH", 4, "en")).toBe("1.5000 DASH");
+  });
+});
+
+describe("getRangeSeparator", () => {
+  it.each([
+    ["en", "–"],
+    ["ja", "～"],
+    ["ko", "~"],
+    ["zh-CN", "-"],
+  ] as const)("returns the separator %s writes between range ends", (locale, separator) => {
+    expect(getRangeSeparator(locale)).toBe(separator);
   });
 });
 

@@ -154,6 +154,15 @@ export function formatCurrencyAmount(
   }
 }
 
+/** Returns the mark the locale writes between the ends of a number range, as "～" in Japanese. */
+export function getRangeSeparator(locale: UiLocale): string {
+  return new Intl.NumberFormat(locale)
+    .formatRangeToParts(1, 2)
+    .filter((part) => part.source === "shared")
+    .map((part) => part.value)
+    .join("");
+}
+
 /** Uses a two-decimal mantissa when the standard two-decimal display is too wide. */
 export function formatConvertedAmount(value: string, locale: UiLocale): string {
   const numericValue = Number(value);

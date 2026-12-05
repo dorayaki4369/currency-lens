@@ -18,13 +18,13 @@ beforeEach(() => {
 });
 
 describe("message schemas", () => {
-  it("accepts the complete one-by-five request boundary", () => {
-    const request = createConversionRequest(1, ["USD", "EUR", "JPY", "GBP", "CAD"]);
+  it("accepts the complete two-by-five request boundary of a range", () => {
+    const request = createConversionRequest(2, ["USD", "EUR", "JPY", "GBP", "CAD"]);
     expect(convertCurrenciesRequestSchema.safeParse(request).success).toBe(true);
   });
 
-  it("rejects more than one source amount", () => {
-    const request = createConversionRequest(2, ["EUR"]);
+  it("rejects more than the two source amounts of a range", () => {
+    const request = createConversionRequest(3, ["EUR"]);
     expect(convertCurrenciesRequestSchema.safeParse(request).success).toBe(false);
   });
 

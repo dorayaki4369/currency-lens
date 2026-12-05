@@ -60,4 +60,44 @@ describe("createConversionTargetAmounts", () => {
     });
     expect(amounts.get("JPY")).toEqual({ status: "unavailable" });
   });
+
+  it("shows a range only for targets that convert both ends", () => {
+    const upperResult = {
+      ...CONVERTED_RESULT,
+      amount: 2,
+      convertedAmount: "1.72",
+      sourceIndex: 1,
+    };
+    const amounts = createConversionTargetAmounts({
+      currencyCodes: ["EUR", "JPY", "GBP"],
+      loading: false,
+      locale: "ja",
+      results: [
+        CONVERTED_RESULT,
+        { ...CONVERTED_RESULT, convertedAmount: "155", toCurrency: "JPY" },
+        { ...CONVERTED_RESULT, convertedAmount: "0.74", toCurrency: "GBP" },
+      ],
+      sourceIsValid: true,
+      upperResults: [
+        upperResult,
+        {
+          amount: 2,
+          fromCurrency: "USD",
+          reason: "RATE_UNAVAILABLE",
+          sourceIndex: 1,
+          status: "unavailable",
+          toCurrency: "JPY",
+        },
+      ],
+    });
+
+    expect(amounts.get("EUR")).toEqual({
+      status: "converted",
+      text: "0.86",
+      upper: { separator: "～", text: "1.72", value: 1.72 },
+      value: 0.86,
+    });
+    expect(amounts.get("JPY")).toEqual({ status: "unavailable" });
+    expect(amounts.get("GBP")).toEqual({ status: "unavailable" });
+  });
 });

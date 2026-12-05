@@ -137,6 +137,8 @@ describe("formatCurrencyAmount", () => {
     ["6.46", "USD", 2, "en", "$6.46"],
     ["10", "CAD", 2, "en", "$10.00"],
     ["1530000000", "JPY", 0, "en", "¥1,530,000,000"],
+    ["0.63", "JPY", 2, "ja", "￥0.63"],
+    ["0.0038", "EUR", 4, "en", "€0.0038"],
   ] as const)(
     "formats %s %s with the currency's narrow symbol and digits",
     (value, currencyCode, fractionDigits, locale, expected) => {
@@ -176,9 +178,21 @@ describe("formatConvertedAmount", () => {
   });
 
   it.each([
+    ["0.5", "0.50"],
+    ["0.12", "0.12"],
+    ["0.0042", "0.0042"],
+    ["0.0038", "0.0038"],
+    ["0.000000063", "0.000000063"],
+    ["0", "0.00"],
+  ])("keeps two significant digits when %s is below one unit", (value, expected) => {
+    expect(formatConvertedAmount(value, "en")).toBe(expected);
+  });
+
+  it.each([
     ["999999999.99", "999,999,999.99"],
     ["1000000000", "1.00E+9"],
     ["1267165358", "1.27E+9"],
+    ["0.000000000000042", "4.20E-14"],
     ["1267165358.42", "1.27E+9"],
     ["-1267165358.4", "-1.27E+9"],
   ])(

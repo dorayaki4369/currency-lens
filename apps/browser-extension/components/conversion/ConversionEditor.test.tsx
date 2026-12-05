@@ -630,6 +630,54 @@ describe("ConversionEditor", () => {
 
     expect(screen.getByText("1.23E+12").closest("strong")?.classList).toContain("text-xs");
   });
+
+  it("edits both ends of a range and marks only the invalid end", () => {
+    const onAmountTextChange = vi.fn<(amountText: string) => void>();
+    const onUpperAmountTextChange = vi.fn<(amountText: string) => void>();
+    const props = {
+      amountText: "500",
+      currencyCode: "RUB",
+      locale: "ja",
+      onAmountTextChange,
+      onCurrencyChange: () => undefined,
+      onUpperAmountTextChange,
+      targetAmounts: new Map([
+        [
+          "JPY",
+          {
+            status: "converted",
+            text: "930.00",
+            upper: { separator: "～", text: "2,790.00", value: 2790 },
+            value: 930,
+          },
+        ],
+      ]),
+      targetCurrencies: ["JPY"],
+      targetTitle: "換算後",
+      upperAmountText: "1500",
+    } satisfies ComponentProps<typeof ConversionEditor>;
+    const { rerender } = render(<ConversionEditor {...props} />);
+    const lower = screen.getByRole("spinbutton", { name: "下限の金額" });
+    const upper = screen.getByRole("spinbutton", { name: "上限の金額" });
+
+    expect(document.activeElement).toBe(lower);
+    expect((lower as HTMLInputElement).value).toBe("500");
+    expect((upper as HTMLInputElement).value).toBe("1500");
+    expect(screen.getByText("930.00")).toBeDefined();
+    expect(screen.getByText("2,790.00")).toBeDefined();
+
+    fireEvent.change(upper, { target: { value: "2000" } });
+    fireEvent.change(lower, { target: { value: "600" } });
+    expect(onUpperAmountTextChange).toHaveBeenCalledWith("2000");
+    expect(onAmountTextChange).toHaveBeenCalledWith("600");
+
+    rerender(<ConversionEditor {...props} upperAmountText="" />);
+    expect(upper.getAttribute("aria-invalid")).toBe("true");
+    expect(lower.getAttribute("aria-invalid")).toBe("false");
+    expect(screen.getByText("0より大きい金額を入力してください。").id).toBe(
+      upper.getAttribute("aria-describedby"),
+    );
+  });
 });
 
 /** Creates the transition metadata that happy-dom omits from its event constructor. */

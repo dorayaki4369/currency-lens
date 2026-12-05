@@ -14,7 +14,12 @@ import {
 } from "react";
 import { MAX_FAVORITE_CURRENCIES } from "@/lib/currency";
 import type { CurrencyDropPlacement } from "@/lib/currency-order";
-import { getCurrencyDisplayName, translate, type UiLocale } from "@/lib/i18n";
+import {
+  getCurrencyDisplayName,
+  getRangeSeparator,
+  translate,
+  type UiLocale,
+} from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { ConversionTargetAmount } from "@/components/conversion/conversion-target-amounts";
 import { ConvertedAmount, useHeldAmount } from "@/components/conversion/ConvertedAmount";
@@ -47,6 +52,8 @@ interface ConversionEditorProps {
   readonly currencyCodes?: readonly CurrencyCode[] | undefined;
   readonly locale: UiLocale;
   readonly onAmountTextChange: (amountText: string) => void;
+  /** Edits the upper end of a range, whose lower end is `amountText`. */
+  readonly onUpperAmountTextChange?: ((amountText: string) => void) | undefined;
   readonly onCurrencyChange: (currencyCode: CurrencyCode) => void;
   readonly onReorderTarget?:
     | ((
@@ -71,6 +78,8 @@ interface ConversionEditorProps {
   readonly targetFooter?: ReactNode | undefined;
   readonly targetHeadingLevel?: 2 | 3 | undefined;
   readonly targetTitle: ReactNode;
+  /** The upper end of a range, shown in a second amount field below `amountText`. */
+  readonly upperAmountText?: string | undefined;
 }
 
 const UNAVAILABLE_TARGET_AMOUNT: ConversionTargetAmount = { status: "unavailable" };
@@ -108,18 +117,17 @@ export function ConversionEditor({
   targetFooter,
   targetHeadingLevel = 2,
   targetTitle,
+  onUpperAmountTextChange,
+  upperAmountText,
 }: ConversionEditorProps) {
   const sourceHeadingId = useId();
-  const sourceAmountId = useId();
   const sourceCurrencyId = useId();
-  const sourceErrorId = useId();
   const targetHeadingId = useId();
   const sourceAmountReference = useRef<HTMLInputElement>(null);
   const [targetEditingPhase, setTargetEditingPhase] =
     useState<TargetEditingPhase>("inactive");
   const targetEditingIsRendered =
     targetEditing !== undefined && targetEditingPhase !== "inactive";
-  const sourceAmountIsInvalid = parseConversionSourceAmount(amountText) === null;
   const targetAmountsAreLoading = targetCurrencies.some(
     (targetCurrencyCode) => targetAmounts.get(targetCurrencyCode)?.status === "loading",
   );
@@ -163,34 +171,14 @@ export function ConversionEditor({
         />
         <CurrencyValueRow
           amount={
-            <>
-              <Label className="sr-only" htmlFor={sourceAmountId}>
-                {translate(locale, "sourceAmount")}
-              </Label>
-              <Card className="overflow-hidden" spacing="field">
-                <Input
-                  aria-describedby={sourceAmountIsInvalid ? sourceErrorId : undefined}
-                  aria-invalid={sourceAmountIsInvalid}
-                  className={cn(
-                    "h-13 rounded-none border-0 px-2 bg-transparent text-right shadow-none [appearance:textfield] tabular-nums focus-visible:ring-0 dark:bg-transparent",
-                    "[&::-webkit-inner-spin-button]:m-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none",
-                  )}
-                  id={sourceAmountId}
-                  inputMode="decimal"
-                  min="0"
-                  onChange={(event) => onAmountTextChange(event.target.value)}
-                  ref={sourceAmountReference}
-                  step="any"
-                  type="number"
-                  value={amountText}
-                />
-              </Card>
-              {sourceAmountIsInvalid ? (
-                <p className="px-3 pb-2 text-xs text-destructive" id={sourceErrorId}>
-                  {translate(locale, "sourceAmountInvalid")}
-                </p>
-              ) : null}
-            </>
+            <SourceAmountFields
+              amountText={amountText}
+              locale={locale}
+              lowerReference={sourceAmountReference}
+              onAmountTextChange={onAmountTextChange}
+              onUpperAmountTextChange={onUpperAmountTextChange}
+              upperAmountText={upperAmountText}
+            />
           }
           identity={
             <Card className="overflow-hidden" spacing="flush">
@@ -257,6 +245,114 @@ export function ConversionEditor({
         {targetFooter}
       </Stack>
     </Stack>
+  );
+}
+
+/**
+ * Edits the source amount, or both ends of a range in two fields, with one error below them
+ * that describes whichever field is invalid.
+ */
+function SourceAmountFields({
+  amountText,
+  locale,
+  lowerReference,
+  onAmountTextChange,
+  onUpperAmountTextChange,
+  upperAmountText,
+}: Pick<
+  ConversionEditorProps,
+  | "amountText"
+  | "locale"
+  | "onAmountTextChange"
+  | "onUpperAmountTextChange"
+  | "upperAmountText"
+> & { readonly lowerReference: RefObject<HTMLInputElement | null> }) {
+  const sourceAmountId = useId();
+  const upperAmountId = useId();
+  const sourceErrorId = useId();
+  const isRange = upperAmountText !== undefined;
+  const lowerAmountIsInvalid = parseConversionSourceAmount(amountText) === null;
+  const upperAmountIsInvalid =
+    isRange && parseConversionSourceAmount(upperAmountText) === null;
+  const sourceAmountIsInvalid = lowerAmountIsInvalid || upperAmountIsInvalid;
+
+  return (
+    <>
+      <Label className="sr-only" htmlFor={sourceAmountId}>
+        {translate(locale, isRange ? "sourceLowerAmount" : "sourceAmount")}
+      </Label>
+      <Card className="overflow-hidden" spacing="field">
+        <SourceAmountInput
+          className={isRange ? "h-10" : "h-13"}
+          errorId={lowerAmountIsInvalid ? sourceErrorId : undefined}
+          id={sourceAmountId}
+          onChange={onAmountTextChange}
+          ref={lowerReference}
+          value={amountText}
+        />
+        {isRange ? (
+          // The upper end reads after the lower one, as "500 – 1500" does on the page.
+          <div className="flex items-center border-t" data-slot="source-upper-amount">
+            <span aria-hidden="true" className="pl-2 text-muted-foreground">
+              {getRangeSeparator(locale)}
+            </span>
+            <Label className="sr-only" htmlFor={upperAmountId}>
+              {translate(locale, "sourceUpperAmount")}
+            </Label>
+            <SourceAmountInput
+              className="h-10"
+              errorId={upperAmountIsInvalid ? sourceErrorId : undefined}
+              id={upperAmountId}
+              onChange={onUpperAmountTextChange}
+              value={upperAmountText}
+            />
+          </div>
+        ) : null}
+      </Card>
+      {sourceAmountIsInvalid ? (
+        <p className="px-3 pb-2 text-xs text-destructive" id={sourceErrorId}>
+          {translate(locale, "sourceAmountInvalid")}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+/** Edits one source amount as a borderless number field inside the amount card. */
+function SourceAmountInput({
+  className,
+  errorId,
+  id,
+  onChange,
+  ref,
+  value,
+}: {
+  readonly className: string;
+  /** The error that describes this field while its amount is invalid. */
+  readonly errorId: string | undefined;
+  readonly id: string;
+  readonly onChange: ((amountText: string) => void) | undefined;
+  readonly ref?: RefObject<HTMLInputElement | null> | undefined;
+  readonly value: string;
+}) {
+  return (
+    <Input
+      aria-describedby={errorId}
+      aria-invalid={errorId !== undefined}
+      className={cn(
+        "rounded-none border-0 px-2 bg-transparent text-right shadow-none [appearance:textfield] tabular-nums focus-visible:ring-0 dark:bg-transparent",
+        "[&::-webkit-inner-spin-button]:m-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none",
+        className,
+      )}
+      id={id}
+      inputMode="decimal"
+      min="0"
+      onChange={(event) => onChange?.(event.target.value)}
+      ref={ref}
+      step="any"
+      type="number"
+      value={value}
+    />
   );
 }
 

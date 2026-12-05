@@ -138,6 +138,8 @@ export const ja = {
     settingsHeading: "設定",
     sourceAmount: "金額",
     sourceAmountInvalid: "0より大きい金額を入力してください。",
+    sourceLowerAmount: "下限の金額",
+    sourceUpperAmount: "上限の金額",
     sourceCurrency: "通貨",
     sourceHeading: "換算元",
     storeChrome: "Chrome ウェブストア",

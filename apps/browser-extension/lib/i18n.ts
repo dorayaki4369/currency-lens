@@ -1,3 +1,4 @@
+import { getSignificantFractionDigits } from "@/lib/amount-precision";
 import { de } from "@/lib/locales/de";
 import { en, type LocaleDictionary, type TranslationKey } from "@/lib/locales/en";
 import { es } from "@/lib/locales/es";
@@ -154,16 +155,29 @@ export function formatCurrencyAmount(
   }
 }
 
-/** Uses a two-decimal mantissa when the standard two-decimal display is too wide. */
+/** Returns the mark the locale writes between the ends of a number range, as "～" in Japanese. */
+export function getRangeSeparator(locale: UiLocale): string {
+  return new Intl.NumberFormat(locale)
+    .formatRangeToParts(1, 2)
+    .filter((part) => part.source === "shared")
+    .map((part) => part.value)
+    .join("");
+}
+
+/**
+ * Shows two decimals, or two significant digits for an amount below one unit, and uses a
+ * two-decimal mantissa when that standard display is too wide.
+ */
 export function formatConvertedAmount(value: string, locale: UiLocale): string {
   const numericValue = Number(value);
   if (!Number.isFinite(numericValue)) {
     return value;
   }
+  const fractionDigits = getSignificantFractionDigits(numericValue, 2);
   try {
     const formatter = new Intl.NumberFormat(locale, {
-      maximumFractionDigits: 2,
-      minimumFractionDigits: 2,
+      maximumFractionDigits: fractionDigits,
+      minimumFractionDigits: fractionDigits,
     });
     const standardText = formatter.format(numericValue);
     return standardText.length <= MAX_STANDARD_CONVERTED_AMOUNT_CHARACTERS

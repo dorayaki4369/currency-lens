@@ -13,12 +13,14 @@ import {
   FIXTURE_CONVERSION_DATA,
   FIXTURE_DETECTION,
   FIXTURE_HISTORY,
+  FIXTURE_RANGE_CONVERSION_DATA,
+  FIXTURE_RANGE_DETECTION,
   FIXTURE_RATES,
 } from "@/test/integration/fixture-data";
 import { ComponentFixture } from "@/test/integration/component-fixtures/ComponentFixture";
 import type { COMPONENT_FIXTURES } from "@/test/integration/component-fixtures/fixtures";
 
-export type ConversionCardState = "empty" | "error" | "loading" | "success";
+export type ConversionCardState = "empty" | "error" | "loading" | "range" | "success";
 
 export interface ConversionScreenOptions {
   readonly locale: UiLocale;
@@ -54,6 +56,12 @@ const conversionStateProps = {
     detection: FIXTURE_DETECTION,
     error: null,
     loading: true,
+  },
+  range: {
+    data: FIXTURE_RANGE_CONVERSION_DATA,
+    detection: FIXTURE_RANGE_DETECTION,
+    error: null,
+    loading: false,
   },
   success: {
     data: FIXTURE_CONVERSION_DATA,

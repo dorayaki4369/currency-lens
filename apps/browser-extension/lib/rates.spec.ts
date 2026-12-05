@@ -92,6 +92,27 @@ describe("convertedResultSchema", () => {
       false,
     );
   });
+
+  it("accepts the widened digits of an amount below one unit, up to twenty", () => {
+    const result = {
+      amount: 0.0042,
+      convertedAmount: "0.0038",
+      fractionDigits: 4,
+      fromCurrency: "USD",
+      rate: "0.9",
+      sourceIndex: 0,
+      status: "converted",
+      toCurrency: "EUR",
+    };
+
+    expect(convertedResultSchema.safeParse(result).success).toBe(true);
+    expect(convertedResultSchema.safeParse({ ...result, fractionDigits: 20 }).success).toBe(
+      true,
+    );
+    expect(convertedResultSchema.safeParse({ ...result, fractionDigits: 21 }).success).toBe(
+      false,
+    );
+  });
 });
 
 describe("fetchExchangeRateCache", () => {
@@ -216,6 +237,21 @@ describe("convertCurrencyBatch", () => {
     ]);
   });
 
+  it("keeps two significant digits for an hourly price below one unit of the target", () => {
+    const results = convertCurrencyBatch(
+      makeCache(),
+      [{ amount: 0.0042, currencyCode: code("USD") }],
+      [code("USD"), code("EUR"), code("JPY"), code("BTC")],
+    );
+
+    expect(results).toEqual([
+      expect.objectContaining({ convertedAmount: "0.0042", fractionDigits: 4 }),
+      expect.objectContaining({ convertedAmount: "0.0038", fractionDigits: 4 }),
+      expect.objectContaining({ convertedAmount: "0.63", fractionDigits: 2 }),
+      expect.objectContaining({ convertedAmount: "0.000000063", fractionDigits: 9 }),
+    ]);
+  });
+
   it("returns explicit unavailable entries without discarding other conversions", () => {
     const results = convertCurrencyBatch(
       makeCache(),
@@ -269,6 +305,22 @@ describe("convertCurrencyBatch", () => {
     });
   });
 
+  it("converts both ends of a range, keeping each end's source index", () => {
+    const results = convertCurrencyBatch(
+      makeCache(),
+      [
+        { amount: 10, currencyCode: code("USD") },
+        { amount: 20, currencyCode: code("USD") },
+      ],
+      [code("EUR")],
+    );
+
+    expect(results).toMatchObject([
+      { amount: 10, sourceIndex: 0, status: "converted", toCurrency: "EUR" },
+      { amount: 20, sourceIndex: 1, status: "converted", toCurrency: "EUR" },
+    ]);
+  });
+
   it("rejects a batch beyond the public limits", () => {
     expect(() =>
       convertCurrencyBatch(
@@ -276,10 +328,11 @@ describe("convertCurrencyBatch", () => {
         [
           { amount: 1, currencyCode: code("USD") },
           { amount: 2, currencyCode: code("USD") },
+          { amount: 3, currencyCode: code("USD") },
         ],
         [code("EUR")],
       ),
-    ).toThrow(/At most 1 amount/u);
+    ).toThrow(/At most 2 amounts/u);
   });
 
   it("rejects too many, duplicate, and invalid conversion inputs", () => {
@@ -349,6 +402,33 @@ describe("formatCurrencyAmount", () => {
     expect(formatCurrencyAmount(1.2, code("XAU"))).toEqual({
       value: "1.20000000",
       fractionDigits: 8,
+    });
+  });
+
+  it.each([
+    [0.5, "USD", "0.50", 2],
+    [0.123, "EUR", "0.12", 2],
+    [0.0107, "EUR", "0.011", 3],
+    [0.00386, "EUR", "0.0039", 4],
+    [0.00999, "EUR", "0.0100", 4],
+    [0.63, "JPY", "0.63", 2],
+    [1.74, "JPY", "2", 0],
+    [0, "JPY", "0", 0],
+    [4.2e-14, "USD", "0.000000000000042", 15],
+  ])(
+    "shows %s %s as %s so amounts below one unit never read as zero",
+    (value, currency, expected, digits) => {
+      expect(formatCurrencyAmount(value, code(currency))).toEqual({
+        value: expected,
+        fractionDigits: digits,
+      });
+    },
+  );
+
+  it("caps the widened digits at twenty decimal places", () => {
+    expect(formatCurrencyAmount(4.2e-25, code("USD"))).toEqual({
+      value: "0.00000000000000000000",
+      fractionDigits: 20,
     });
   });
 

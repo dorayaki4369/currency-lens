@@ -22,6 +22,10 @@ const localized = {
   base: /^(?:Base|基準)$/u,
   quickConversion:
     /^(?:¥37,213 \(Japanese Yen\)\. Show all conversions|￥37,213（日本円）。すべての換算先を表示)$/u,
+  quickRangeConversion:
+    /^(?:\$669\.12–\$1,338\.24 \(US Dollar\)\. Show all conversions|\$669\.12～\$1,338\.24（米ドル）。すべての換算先を表示)$/u,
+  lowerAmount: /^(?:Minimum amount|下限の金額)$/u,
+  upperAmount: /^(?:Maximum amount|上限の金額)$/u,
   quickChfConversion:
     /^(?:.+ \(Swiss Franc\)\. Show all conversions|.+（スイス フラン）。すべての換算先を表示)$/u,
   converted: /^(?:Converted|換算後)$/u,
@@ -206,6 +210,47 @@ test("the rates screens explain a target that has no rate history", async ({
       fromShadowDom: ["currency-lens-overlay", "[data-theme]"],
     },
   });
+});
+
+test("the trigger and the card convert both ends of a price range", async ({
+  page,
+}, testInfo) => {
+  await page.goto(HOST_PAGE_URL, { waitUntil: "domcontentloaded" });
+  await page.locator("#price-range").selectText();
+
+  // The default target is USD, and the local Worker's rate is 149.45 yen to the dollar.
+  const trigger = page.getByRole("button", { name: localized.quickRangeConversion });
+  await expect(trigger).toBeVisible();
+  await saveReviewScreenshot(page, "e2e-range-selection-trigger");
+  await trigger.click();
+
+  const dialog = page.getByRole("dialog", { name: localized.conversionResult });
+  const lowerAmount = dialog.getByRole("spinbutton", { name: localized.lowerAmount });
+  const upperAmount = dialog.getByRole("spinbutton", { name: localized.upperAmount });
+  await expect(lowerAmount).toHaveValue("100000");
+  await expect(lowerAmount).toBeFocused();
+  await expect(upperAmount).toHaveValue("200000");
+  const usdRow = dialog.locator(
+    '[data-currency-code="USD"] [data-slot="converted-amount"]',
+  );
+  await expect(usdRow.locator('[data-slot="animated-number-label"]')).toHaveText([
+    "669.12",
+    "1,338.24",
+  ]);
+  await saveReviewScreenshot(page, "e2e-conversion-card-range");
+  await expectNoAutomatedAccessibilityViolations(page, testInfo, {
+    attachmentName: "axe-results-built-content-script-range",
+    include: {
+      fromShadowDom: ["currency-lens-overlay", "[data-theme]"],
+    },
+  });
+
+  // Editing either end converts the edited range.
+  await upperAmount.fill("298900");
+  await expect(usdRow.locator('[data-slot="animated-number-label"]')).toHaveText([
+    "669.12",
+    "2,000.00",
+  ]);
 });
 
 /** Adds one conversion target through the popup editor, as a new user would after installing. */

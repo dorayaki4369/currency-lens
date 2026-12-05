@@ -1,12 +1,17 @@
 import type { CurrencyCode } from "@cl/currency";
 import { z } from "zod/v4";
 import {
+  getSignificantFractionDigits,
+  MAX_AMOUNT_FRACTION_DIGITS,
+} from "./amount-precision.ts";
+import {
   MAX_FAVORITE_CURRENCIES,
   currencyCodeSchema,
   getCurrencyMetadata,
 } from "./currency.ts";
 
-export const MAX_CONVERSION_AMOUNTS = 1;
+// The lower and upper ends of a price range.
+export const MAX_CONVERSION_AMOUNTS = 2;
 export const RATE_STALE_AFTER_MS = 24 * 60 * 60 * 1_000;
 
 const MAX_CRYPTO_FRACTION_DIGITS = 8;
@@ -62,7 +67,7 @@ export const convertedResultSchema = z
     toCurrency: currencyCodeSchema,
     convertedAmount: finiteRateValueStringSchema,
     rate: finiteRateValueStringSchema,
-    fractionDigits: z.number().int().min(0).max(MAX_CRYPTO_FRACTION_DIGITS),
+    fractionDigits: z.number().int().min(0).max(MAX_AMOUNT_FRACTION_DIGITS),
   })
   .strict();
 
@@ -182,7 +187,10 @@ export function convertCurrencyBatch(
   );
 }
 
-/** Formats a converted value according to ISO minor units, capping crypto precision at eight digits. */
+/**
+ * Formats a converted value according to ISO minor units, capping crypto precision at eight
+ * digits, and widens an amount below one unit until two significant digits show.
+ */
 export function formatCurrencyAmount(
   value: number,
   currencyCode: CurrencyCode,
@@ -192,9 +200,9 @@ export function formatCurrencyAmount(
   }
 
   const metadata = getCurrencyMetadata(currencyCode);
-  const fractionDigits = Math.min(
-    metadata.minorUnit ?? MAX_CRYPTO_FRACTION_DIGITS,
-    MAX_CRYPTO_FRACTION_DIGITS,
+  const fractionDigits = getSignificantFractionDigits(
+    value,
+    Math.min(metadata.minorUnit ?? MAX_CRYPTO_FRACTION_DIGITS, MAX_CRYPTO_FRACTION_DIGITS),
   );
   const fixedValue = value.toFixed(fractionDigits);
   const formattedValue =
@@ -270,7 +278,7 @@ function validateConversionBatch(
   targetCurrencies: readonly CurrencyCode[],
 ): void {
   if (amounts.length > MAX_CONVERSION_AMOUNTS) {
-    throw new RangeError("At most 1 amount can be converted");
+    throw new RangeError(`At most ${MAX_CONVERSION_AMOUNTS} amounts can be converted`);
   }
   if (targetCurrencies.length > MAX_FAVORITE_CURRENCIES) {
     throw new RangeError(`At most ${MAX_FAVORITE_CURRENCIES} targets can be converted`);

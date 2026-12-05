@@ -55,6 +55,27 @@ describe("useConversion", () => {
     });
   });
 
+  it("sends both ends of a range as two source amounts", async () => {
+    const sendMessage = vi.fn<(message: unknown) => Promise<unknown>>(() =>
+      Promise.resolve(successfulConversionResponse(1_752_900_000_000)),
+    );
+    vi.stubGlobal("browser", { runtime: { sendMessage } });
+    const { result } = renderHook(() => useConversion());
+
+    await act(async () => {
+      await result.current.convert({ ...DETECTION, amount: 10, upperAmount: 20 }, ["JPY"]);
+    });
+
+    expect(sendMessage.mock.calls[0]?.[0]).toMatchObject({
+      payload: {
+        amounts: [
+          { amount: 10, currencyCode: "USD" },
+          { amount: 20, currencyCode: "USD" },
+        ],
+      },
+    });
+  });
+
   it("keeps the latest result when an older request resolves last", async () => {
     const firstResponse = Promise.withResolvers<unknown>();
     const secondResponse = Promise.withResolvers<unknown>();

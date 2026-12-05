@@ -148,6 +148,22 @@ describe("content App", () => {
     expect(mocks.useQuickConversion).toHaveBeenLastCalledWith(undefined, CONFIG, "en");
   });
 
+  it("leaves the page locale empty without lang so the domain precedes the browser", async () => {
+    installBrowser(() => Promise.resolve(successfulConfig(CONFIG)));
+    mocks.selection = { rect: new DOMRect(5, 6, 7, 8), text: "$10" };
+    mocks.detections = [DETECTION];
+
+    render(<App />);
+    await screen.findByRole("button", { name: "Convert selected price" });
+
+    expect(mocks.useCurrencyDetection).toHaveBeenCalledWith("$10", {
+      browserLocale: "en-US",
+      pageHostname: window.location.hostname,
+      pageLocale: undefined,
+      symbolOverrides: { $: "USD" },
+    });
+  });
+
   it("loads configuration, positions the trigger, converts, and restores focus", async () => {
     const browserMock = installBrowser(() => Promise.resolve(successfulConfig(CONFIG)));
     const rect = new DOMRect(5, 6, 7, 8);
@@ -161,6 +177,7 @@ describe("content App", () => {
     expect(trigger.closest('[data-theme="light"]')).not.toBeNull();
     expect(mocks.useCurrencyDetection).toHaveBeenCalledWith("$10", {
       browserLocale: "en-US",
+      pageHostname: window.location.hostname,
       pageLocale: "fr-FR",
       symbolOverrides: { $: "USD" },
     });

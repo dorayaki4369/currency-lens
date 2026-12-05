@@ -135,6 +135,8 @@ export const zhCN = {
     settingsHeading: "设置",
     sourceAmount: "金额",
     sourceAmountInvalid: "请输入大于 0 的金额。",
+    sourceLowerAmount: "最低金额",
+    sourceUpperAmount: "最高金额",
     sourceCurrency: "货币",
     sourceHeading: "原始金额",
     storeChrome: "Chrome 应用商店",

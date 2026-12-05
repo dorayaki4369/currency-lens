@@ -93,6 +93,7 @@ function reduceConversionSession(
 function haveSameDetection(left: DetectedCurrency, right: DetectedCurrency): boolean {
   return (
     left.amount === right.amount &&
+    left.upperAmount === right.upperAmount &&
     left.currencyCode === right.currencyCode &&
     left.index === right.index &&
     left.originalText === right.originalText

@@ -135,6 +135,8 @@ export const zhTW = {
     settingsHeading: "設定",
     sourceAmount: "金額",
     sourceAmountInvalid: "請輸入大於 0 的金額。",
+    sourceLowerAmount: "最低金額",
+    sourceUpperAmount: "最高金額",
     sourceCurrency: "貨幣",
     sourceHeading: "原始金額",
     storeChrome: "Chrome 線上應用程式商店",

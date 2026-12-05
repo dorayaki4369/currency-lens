@@ -57,6 +57,32 @@ export const FIXTURE_CONVERSION_DATA: ConversionPopupData = {
   sourceTimestamp: FIXTURE_RATES.sourceTimestamp,
 };
 
+// A range up to ten times the single amount shows how the longest ends fit the card.
+const RANGE_UPPER_AMOUNT = 2_490;
+
+export const FIXTURE_RANGE_DETECTION: DetectedCurrency = {
+  ...FIXTURE_DETECTION,
+  originalText: "$249–$2,490",
+  upperAmount: RANGE_UPPER_AMOUNT,
+};
+
+export const FIXTURE_RANGE_CONVERSION_DATA: ConversionPopupData = {
+  ...FIXTURE_CONVERSION_DATA,
+  results: convertCurrencyBatch(
+    {
+      base: FIXTURE_RATES.base,
+      fetchedAt: FIXTURE_RATES.fetchedAt,
+      rates: FIXTURE_RATES.rates,
+      sourceTimestamp: FIXTURE_RATES.sourceTimestamp,
+    },
+    [
+      { amount: FIXTURE_RANGE_DETECTION.amount, currencyCode: "USD" },
+      { amount: RANGE_UPPER_AMOUNT, currencyCode: "USD" },
+    ],
+    FIXTURE_CONFIG.favorites,
+  ),
+};
+
 const HOUR_MS = 60 * 60 * 1_000;
 const DAY_MS = 24 * HOUR_MS;
 const DAILY_SLOTS = 366;

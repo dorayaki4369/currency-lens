@@ -84,7 +84,7 @@ it.each(SUPPORTED_UI_LOCALES)(
   "keeps every %s conversion card state inside the card",
   async (locale) => {
     const failures: string[] = [];
-    for (const state of ["success", "empty", "error"] as const) {
+    for (const state of ["success", "range", "empty", "error"] as const) {
       // The screens replace each other, so they must be checked one at a time.
       /* eslint-disable no-await-in-loop */
       await setViewport();

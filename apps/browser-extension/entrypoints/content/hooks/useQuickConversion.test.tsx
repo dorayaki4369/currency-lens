@@ -157,6 +157,48 @@ describe("useQuickConversion", () => {
     expect(result.current).toBeNull();
   });
 
+  it("converts both ends of a range and shows them with the locale's separator", async () => {
+    const sendMessage = stubConversion();
+    const { result } = renderQuickConversion({
+      detection: { ...DETECTION, upperAmount: 90 },
+      favorites: ["JPY"],
+    });
+
+    await waitFor(() =>
+      expect(result.current).toEqual({
+        amount: {
+          text: "¥6,962",
+          upper: { separator: "–", text: "¥13,925", value: 13_924.8 },
+          value: 6962.4,
+        },
+        currencyCode: "JPY",
+        pending: false,
+      }),
+    );
+    expect(sendMessage.mock.calls[0]?.[0]).toMatchObject({
+      payload: {
+        amounts: [
+          { amount: 45, currencyCode: "USD" },
+          { amount: 90, currencyCode: "USD" },
+        ],
+      },
+    });
+  });
+
+  it("stays empty when only the upper end of a range is unavailable", async () => {
+    const sendMessage = stubConversion("converted", "unavailable");
+    const { result } = renderQuickConversion({
+      detection: { ...DETECTION, upperAmount: 90 },
+      favorites: ["JPY"],
+    });
+
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledOnce());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current).toBeNull();
+  });
+
   it("stays empty when the target rate is unavailable", async () => {
     const sendMessage = stubConversion("unavailable");
     const { result } = renderQuickConversion({
@@ -182,37 +224,30 @@ function renderQuickConversion(initialProps: HookProps) {
   );
 }
 
-/** Answers each conversion request from a fixed USD/JPY rate. */
-function stubConversion(status: "converted" | "unavailable" = "converted") {
+/**
+ * Answers each conversion request from a fixed USD/JPY rate. The upper end of a range has its
+ * own status, so a test can leave only that end unconverted.
+ */
+function stubConversion(
+  status: "converted" | "unavailable" = "converted",
+  upperStatus: "converted" | "unavailable" = status,
+) {
   const sendMessage = vi.fn<(message: unknown) => Promise<unknown>>((message) => {
     const { amounts, targetCurrencies } = readPayload(message);
-    const source = amounts[0]!;
     const target = targetCurrencies[0]!;
-    const base = {
-      amount: source.amount,
-      fromCurrency: source.currencyCode,
-      sourceIndex: 0,
-      toCurrency: target,
-    };
     return Promise.resolve({
       data: {
         base: "USD",
         fetchedAt: 1_753_000_000_000,
         isStale: false,
-        results: [
-          status === "unavailable"
-            ? { ...base, reason: "RATE_UNAVAILABLE", status }
-            : {
-                ...base,
-                convertedAmount:
-                  target === "JPY"
-                    ? String(source.amount * 154.72)
-                    : (source.amount / 154.72).toFixed(2),
-                fractionDigits: target === "JPY" ? 0 : 2,
-                rate: target === "JPY" ? "154.72" : "0.0065",
-                status,
-              },
-        ],
+        results: amounts.map((source, sourceIndex) =>
+          createStubResult(
+            source,
+            sourceIndex,
+            target,
+            sourceIndex === 0 ? status : upperStatus,
+          ),
+        ),
         sourceTimestamp: 1_753_000_000_000,
         warnings: [],
       },
@@ -221,6 +256,34 @@ function stubConversion(status: "converted" | "unavailable" = "converted") {
   });
   vi.stubGlobal("browser", { runtime: { sendMessage } });
   return sendMessage;
+}
+
+/** Answers one source amount from the fixed USD/JPY rate. */
+function createStubResult(
+  source: { readonly amount: number; readonly currencyCode: string },
+  sourceIndex: number,
+  target: string,
+  status: "converted" | "unavailable",
+) {
+  const base = {
+    amount: source.amount,
+    fromCurrency: source.currencyCode,
+    sourceIndex,
+    toCurrency: target,
+  };
+  if (status === "unavailable") {
+    return { ...base, reason: "RATE_UNAVAILABLE", status };
+  }
+  return {
+    ...base,
+    convertedAmount:
+      target === "JPY"
+        ? String(source.amount * 154.72)
+        : (source.amount / 154.72).toFixed(2),
+    fractionDigits: target === "JPY" ? 0 : 2,
+    rate: target === "JPY" ? "154.72" : "0.0065",
+    status,
+  };
 }
 
 /** Reads the conversion payload sent by the hook under test. */

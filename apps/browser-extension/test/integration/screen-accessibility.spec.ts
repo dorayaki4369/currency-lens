@@ -168,7 +168,7 @@ it.each(["loading", "empty", "error"] as const)(
   },
 );
 
-it.each(["success", "loading", "empty", "error"] as const)(
+it.each(["success", "range", "loading", "empty", "error"] as const)(
   "keeps the %s conversion card free of automatically detectable violations",
   async (state) => {
     const failures: string[] = [];

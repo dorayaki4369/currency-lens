@@ -142,6 +142,8 @@ export const es = {
     settingsHeading: "Ajustes",
     sourceAmount: "Importe",
     sourceAmountInvalid: "Introduce un importe mayor que 0.",
+    sourceLowerAmount: "Importe mínimo",
+    sourceUpperAmount: "Importe máximo",
     sourceCurrency: "Divisa",
     sourceHeading: "Original",
     storeChrome: "Chrome Web Store",

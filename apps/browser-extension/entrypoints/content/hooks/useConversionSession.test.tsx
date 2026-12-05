@@ -66,6 +66,18 @@ describe("useConversionSession", () => {
     });
   });
 
+  it("synchronizes a range whose upper end changed", () => {
+    const { result } = renderHook(useConversionSession);
+    const range = { ...DETECTION, upperAmount: 20 };
+
+    act(() => {
+      result.current.open(range);
+      result.current.synchronizeDetection({ ...range, upperAmount: 30 });
+    });
+
+    expect(result.current.activeDetection).toEqual({ ...range, upperAmount: 30 });
+  });
+
   it("synchronizes a clean open draft and ignores closed, equivalent, or dirty input", () => {
     const { result } = renderHook(useConversionSession);
     const synchronizedDetection = { ...DETECTION, amount: 15 };

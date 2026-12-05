@@ -138,6 +138,8 @@ export const en = {
     settingsHeading: "Settings",
     sourceAmount: "Amount",
     sourceAmountInvalid: "Enter an amount greater than 0.",
+    sourceLowerAmount: "Minimum amount",
+    sourceUpperAmount: "Maximum amount",
     sourceCurrency: "Currency",
     sourceHeading: "Original",
     storeChrome: "Chrome Web Store",

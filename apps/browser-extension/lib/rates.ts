@@ -10,7 +10,8 @@ import {
   getCurrencyMetadata,
 } from "./currency.ts";
 
-export const MAX_CONVERSION_AMOUNTS = 1;
+// The lower and upper ends of a price range.
+export const MAX_CONVERSION_AMOUNTS = 2;
 export const RATE_STALE_AFTER_MS = 24 * 60 * 60 * 1_000;
 
 const MAX_CRYPTO_FRACTION_DIGITS = 8;
@@ -277,7 +278,7 @@ function validateConversionBatch(
   targetCurrencies: readonly CurrencyCode[],
 ): void {
   if (amounts.length > MAX_CONVERSION_AMOUNTS) {
-    throw new RangeError("At most 1 amount can be converted");
+    throw new RangeError(`At most ${MAX_CONVERSION_AMOUNTS} amounts can be converted`);
   }
   if (targetCurrencies.length > MAX_FAVORITE_CURRENCIES) {
     throw new RangeError(`At most ${MAX_FAVORITE_CURRENCIES} targets can be converted`);

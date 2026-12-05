@@ -142,6 +142,8 @@ export const ptBR = {
     settingsHeading: "Configurações",
     sourceAmount: "Valor",
     sourceAmountInvalid: "Insira um valor maior que 0.",
+    sourceLowerAmount: "Valor mínimo",
+    sourceUpperAmount: "Valor máximo",
     sourceCurrency: "Moeda",
     sourceHeading: "Original",
     storeChrome: "Chrome Web Store",

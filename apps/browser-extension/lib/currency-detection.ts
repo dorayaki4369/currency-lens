@@ -75,6 +75,28 @@ const YEAR_PATTERN = /^(?:19|20)\d{2}$/u;
 // Minus signs, including ▲ and △ that Japanese accounting writes before a negative amount.
 const MINUS_SIGN_PATTERN = /[-\u2212\uFF0D\u25B2\u25B3]/u;
 const HYPHEN_PATTERN = /[-\uFF0D]/u;
+// Marks between the ends of a range: hyphens and dashes, "~", and the wave dashes "〜" and "～".
+const RANGE_SEPARATOR_SOURCE = String.raw`\s*[-\u2010-\u2015~\u301C\uFF0D\uFF5E]\s*`;
+// A bare lower end right before the separator, as "500–" in "500–1 500 ₽". The end may not
+// continue a number or a date, so "12/1-500円" has no lower end, and the word boundary is
+// checked separately, so "A-20円" has none while "価格は10~20万円" does.
+const RANGE_LOWER_END_PATTERN = new RegExp(
+  String.raw`(?<![\p{N}_.,/:'\u2019])(${AMOUNT_SOURCE})${RANGE_SEPARATOR_SOURCE}$`,
+  "u",
+);
+// A bare upper end right after the separator, as "–20" in "$10–20". A word, a percent sign, or
+// more of the number may not follow, so the "20" of "$10–20.5%" or "$10–20 %" is no upper end.
+const RANGE_UPPER_END_PATTERN = new RegExp(
+  String.raw`^${RANGE_SEPARATOR_SOURCE}(${AMOUNT_SOURCE})(?![\p{L}\p{N}_%％]|[.,\s'\u2019]\p{N}|\s*[%％])`,
+  "u",
+);
+const RANGE_SEPARATOR_PATTERN = new RegExp(String.raw`^${RANGE_SEPARATOR_SOURCE}$`, "u");
+const BARE_NUMBER_PATTERN = new RegExp(String.raw`^${NUMBER_SOURCE}$`, "u");
+// One number and one magnitude, as "20万" or "2 million", whose magnitude a bare end shares.
+const SINGLE_MAGNITUDE_PATTERN = new RegExp(
+  String.raw`^${NUMBER_SOURCE}(\s?${MAGNITUDE_SOURCE})$`,
+  "u",
+);
 // A single capital attached to a number, as in "25K", abbreviates a magnitude rather than a currency.
 const SINGLE_LETTER_SYMBOL_PATTERN = /^[A-Z]$/u;
 // Symbols that are also common abbreviations, as in "5 QR codes", only end a phrase after a space.
@@ -130,6 +152,8 @@ const DECIMAL_DIGIT_SETS = [
 
 export interface DetectedCurrency {
   readonly amount: number;
+  /** The upper end of a range such as "500–1 500 ₽", whose lower end is `amount`. */
+  readonly upperAmount?: number;
   readonly currencyCode: CurrencyCode;
   readonly originalText: string;
   readonly index: number;
@@ -189,6 +213,11 @@ interface CandidateDetection extends DetectedCurrency {
   readonly amountStart: number;
   readonly amountEnd: number;
   /**
+   * The main-unit amount as written, such as "20万", which a bare end of a range may share.
+   * Amounts in minor units have none, since a bare number beside them is in main units.
+   */
+  readonly amountText: string | undefined;
+  /**
    * Whether a minus sign precedes the amount. Negative amounts cannot be converted, and dropping
    * the sign would show a loss as a gain, so the span is accepted only to hide its fragments,
    * such as "50 cents" in "-$5 and 50 cents", and is then left out.
@@ -234,7 +263,7 @@ export function detectCurrencies(
     }
   }
 
-  return acceptedDetections
+  return joinRanges(source, acceptedDetections, options)
     .filter((detection) => !detection.negated)
     .slice(0, MAX_DETECTED_AMOUNTS)
     .map(toDetectedCurrency);
@@ -570,6 +599,14 @@ function collectPatternMatches(
   return detections;
 }
 
+/** Keeps an amount's text only in main units, since a bare end of a range is in main units. */
+function getMainAmountText(
+  amountText: string,
+  minorUnit: CurrencyMinorUnit | undefined,
+): string | undefined {
+  return minorUnit === undefined ? amountText : undefined;
+}
+
 /** Converts a regex match into a validated detection or rejects a partial match. */
 function createDetection(
   text: string,
@@ -613,6 +650,7 @@ function createDetection(
     amount,
     amountStart,
     amountEnd: amountStart + amountText.length,
+    amountText: getMainAmountText(amountText, minorUnit),
     currencyCode,
     originalText: match[0],
     index: match.index,
@@ -802,6 +840,7 @@ function createCompoundDetection(
       amount,
       amountStart: match.indices![mainGroup]![0],
       amountEnd: match.indices![1 + count * 2]![1],
+      amountText: undefined,
       currencyCode,
       originalText: text.slice(match.index, end),
       index: match.index,
@@ -868,10 +907,182 @@ function isGroupedMinorAmount(
 function toDetectedCurrency(candidate: CandidateDetection): DetectedCurrency {
   return {
     amount: candidate.amount,
+    ...(candidate.upperAmount === undefined ? {} : { upperAmount: candidate.upperAmount }),
     currencyCode: candidate.currencyCode,
     originalText: candidate.originalText,
     index: candidate.index,
   };
+}
+
+/**
+ * Joins the two ends of a price range, such as "$10–$20", "500–1 500 ₽", or "$10–20", into
+ * one detection in the currency written on either end. A bare end shares the magnitude of the
+ * other, as 10 does in "10~20万円". Ends that do not ascend stay separate amounts.
+ */
+function joinRanges(
+  text: string,
+  candidates: readonly CandidateDetection[],
+  options: CurrencyDetectionOptions,
+): CandidateDetection[] {
+  const joined: CandidateDetection[] = [];
+
+  for (const [position, candidate] of candidates.entries()) {
+    const previous = joined.at(-1);
+    const previousEnd = previous === undefined ? 0 : getDetectionEnd(previous);
+    const withPrevious =
+      previous === undefined ? null : joinDetectedEnds(text, previous, candidate, options);
+    if (withPrevious !== null) {
+      joined[joined.length - 1] = withPrevious;
+      continue;
+    }
+
+    const nextStart = candidates[position + 1]?.index ?? text.length;
+    joined.push(
+      joinBareLowerEnd(text, previousEnd, candidate, options) ??
+        joinBareUpperEnd(text, candidate, nextStart, options) ??
+        candidate,
+    );
+  }
+
+  return joined;
+}
+
+/** Joins two detected amounts in one currency that only a range separator divides. */
+function joinDetectedEnds(
+  text: string,
+  lower: CandidateDetection,
+  upper: CandidateDetection,
+  options: CurrencyDetectionOptions,
+): CandidateDetection | null {
+  if (
+    lower.upperAmount !== undefined ||
+    lower.currencyCode !== upper.currencyCode ||
+    lower.amount >= upper.amount ||
+    !RANGE_SEPARATOR_PATTERN.test(text.slice(getDetectionEnd(lower), upper.index))
+  ) {
+    return null;
+  }
+  // The lower end of "$1–$2 million" shares the magnitude as the bare one of "$1–2 million" does.
+  const scaledLower =
+    lower.amountText === undefined || upper.amountText === undefined
+      ? null
+      : readSharedMagnitude(lower.amountText, upper.amountText, upper, options);
+  const amount =
+    scaledLower !== null && scaledLower < upper.amount ? scaledLower : lower.amount;
+  // The separator before the upper end may read as its minus sign, as in "$10 - $20".
+  return { ...createRange(text, lower, upper.amount, getDetectionEnd(upper)), amount };
+}
+
+/** Joins a bare number before a detected amount, as 500 in "500–1 500 ₽", as its lower end. */
+function joinBareLowerEnd(
+  text: string,
+  previousEnd: number,
+  upper: CandidateDetection,
+  options: CurrencyDetectionOptions,
+): CandidateDetection | null {
+  const match = RANGE_LOWER_END_PATTERN.exec(text.slice(previousEnd, upper.index));
+  if (match === null || upper.amountText === undefined) {
+    return null;
+  }
+  const lowerText = match[1]!;
+  const start = previousEnd + match.index;
+  if (!isWordBoundary(text[start - 1], lowerText[0]!)) {
+    return null;
+  }
+  const lowerAmount = readBareRangeEnd(lowerText, upper.amountText, upper, options);
+  if (lowerAmount === null || lowerAmount >= upper.amount) {
+    return null;
+  }
+  return {
+    ...upper,
+    amount: lowerAmount,
+    amountStart: start,
+    upperAmount: upper.amount,
+    originalText: text.slice(start, getDetectionEnd(upper)),
+    index: start,
+    negated: isNegated(text, start),
+  };
+}
+
+/** Joins a bare number after a detected amount, as 20 in "$10–20", as its upper end. */
+function joinBareUpperEnd(
+  text: string,
+  lower: CandidateDetection,
+  nextStart: number,
+  options: CurrencyDetectionOptions,
+): CandidateDetection | null {
+  const end = getDetectionEnd(lower);
+  // Only an amount written after its currency, as "$10", ends where a bare upper end continues.
+  if (lower.amountText === undefined || lower.amountEnd !== end) {
+    return null;
+  }
+  const match = RANGE_UPPER_END_PATTERN.exec(text.slice(end));
+  if (match === null || end + match[0].length > nextStart) {
+    return null;
+  }
+  const upperAmount = readBareRangeEnd(match[1]!, undefined, lower, options);
+  if (upperAmount === null || upperAmount <= lower.amount) {
+    return null;
+  }
+  const scaledLower = readSharedMagnitude(lower.amountText, match[1]!, lower, options);
+  const amount =
+    scaledLower !== null && scaledLower < upperAmount ? scaledLower : lower.amount;
+  return { ...createRange(text, lower, upperAmount, end + match[0].length), amount };
+}
+
+/**
+ * Reads a bare end of a range in the currency of the other end. Given the other end's text,
+ * the bare end also takes its magnitude, unless that would pass the other end, as 5000 would
+ * in "5000～2万円".
+ */
+function readBareRangeEnd(
+  bareText: string,
+  otherText: string | undefined,
+  other: CandidateDetection,
+  options: CurrencyDetectionOptions,
+): number | null {
+  if (ZERO_PADDED_PATTERN.test(normalizeDecimalDigits(bareText))) {
+    return null;
+  }
+  const amount = parseScaledAmount(bareText, options, other.currencyCode, false);
+  if (amount === null || amount <= 0 || otherText === undefined) {
+    return amount !== null && amount > 0 ? amount : null;
+  }
+  const scaled = readSharedMagnitude(bareText, otherText, other, options);
+  return scaled !== null && scaled < other.amount ? scaled : amount;
+}
+
+/** Scales a bare number by the single magnitude of another end, as 10 by 万 in "20万". */
+function readSharedMagnitude(
+  bareText: string,
+  otherText: string,
+  other: CandidateDetection,
+  options: CurrencyDetectionOptions,
+): number | null {
+  const magnitude = SINGLE_MAGNITUDE_PATTERN.exec(otherText)?.[1];
+  if (magnitude === undefined || !BARE_NUMBER_PATTERN.test(bareText)) {
+    return null;
+  }
+  return parseScaledAmount(`${bareText}${magnitude}`, options, other.currencyCode, false);
+}
+
+/** Extends a lower end to a range ending at the given upper amount and text position. */
+function createRange(
+  text: string,
+  lower: CandidateDetection,
+  upperAmount: number,
+  end: number,
+): CandidateDetection {
+  return {
+    ...lower,
+    upperAmount,
+    originalText: text.slice(lower.index, end),
+  };
+}
+
+/** Returns the text position just after a detection. */
+function getDetectionEnd(detection: CandidateDetection): number {
+  return detection.index + detection.originalText.length;
 }
 
 /** Ensures neither the currency token nor amount is a fragment of a longer token. */

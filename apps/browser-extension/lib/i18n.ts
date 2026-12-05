@@ -155,6 +155,15 @@ export function formatCurrencyAmount(
   }
 }
 
+/** Returns the mark the locale writes between the ends of a number range, as "～" in Japanese. */
+export function getRangeSeparator(locale: UiLocale): string {
+  return new Intl.NumberFormat(locale)
+    .formatRangeToParts(1, 2)
+    .filter((part) => part.source === "shared")
+    .map((part) => part.value)
+    .join("");
+}
+
 /**
  * Shows two decimals, or two significant digits for an amount below one unit, and uses a
  * two-decimal mantissa when that standard display is too wide.

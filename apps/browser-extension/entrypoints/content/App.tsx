@@ -242,6 +242,7 @@ function createConversionFingerprint(
 ): string {
   return JSON.stringify([
     detection.amount,
+    detection.upperAmount,
     detection.currencyCode,
     targetCurrencies.toSorted(),
   ]);

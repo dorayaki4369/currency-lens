@@ -67,6 +67,32 @@ describe("FloatingIcon", () => {
     expect(onClick).toHaveBeenCalledOnce();
   });
 
+  it("names both ends of a converted range", () => {
+    render(
+      <FloatingIcon
+        floatingStyles={{}}
+        locale="ja"
+        onClick={vi.fn<() => void>()}
+        quickConversion={{
+          amount: {
+            text: "￥6,962",
+            upper: { separator: "～", text: "￥13,925", value: 13_925 },
+            value: 6962,
+          },
+          currencyCode: "JPY",
+          pending: false,
+        }}
+        setFloating={vi.fn<(element: HTMLElement | null) => void>()}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", {
+        name: "￥6,962～￥13,925（日本円）。すべての換算先を表示",
+      }),
+    ).toBeDefined();
+  });
+
   it("keeps keyboard focus when the logo turns into the amount and back", () => {
     const props = {
       floatingStyles: {},

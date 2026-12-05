@@ -6,6 +6,7 @@ import {
   type AmountSnapshot,
   type ConversionPhase,
   ConvertedAmount,
+  getAmountSnapshotText,
   useHeldAmount,
 } from "@/components/conversion/ConvertedAmount";
 
@@ -54,6 +55,40 @@ describe("ConvertedAmount", () => {
       <ConvertedAmount amount={{ text: "1.53E+9", value: 1.53e9 }} />,
     );
 
+    expect(container.querySelector("strong")?.className).toContain("text-xs");
+  });
+
+  it("shows both ends of a range with the separator before the upper end", () => {
+    const range: AmountSnapshot = {
+      ...AMOUNT,
+      upper: { separator: "–", text: "13,924.80", value: 13_924.8 },
+    };
+    const { container } = render(<ConvertedAmount amount={range} rollIn />);
+
+    expect(screen.getByText("6,962.40")).toBeTruthy();
+    expect(screen.getByText("13,924.80")).toBeTruthy();
+    expect(
+      container.querySelector('[data-slot="converted-amount-separator"]')?.textContent,
+    ).toBe("–");
+    expect(container.querySelector("strong")?.className).not.toContain("whitespace-nowrap");
+    expect(getAmountSnapshotText(range)).toBe("6,962.40–13,924.80");
+    expect(getAmountSnapshotText(AMOUNT)).toBe("6,962.40");
+  });
+
+  it("hides both ends of a held range behind the busy label", () => {
+    const range: AmountSnapshot = {
+      ...AMOUNT,
+      upper: { separator: "–", text: "1.53E+9", value: 1.53e9 },
+    };
+    const { container } = render(
+      <ConvertedAmount amount={range} busyLabel="Converting currency" />,
+    );
+
+    for (const slot of ["converted-amount-separator", "converted-amount-upper"]) {
+      expect(
+        container.querySelector(`[data-slot="${slot}"]`)?.getAttribute("aria-hidden"),
+      ).toBe("true");
+    }
     expect(container.querySelector("strong")?.className).toContain("text-xs");
   });
 });

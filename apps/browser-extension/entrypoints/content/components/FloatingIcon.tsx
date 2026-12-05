@@ -5,6 +5,7 @@ import { getCurrencyDisplayName, translate, type UiLocale } from "@/lib/i18n";
 import { AppLogo } from "@/components/layout/AppLogo";
 import {
   ConvertedAmount,
+  getAmountSnapshotText,
   type AmountSnapshot,
 } from "@/components/conversion/ConvertedAmount";
 import { CurrencyIcon } from "@/components/currency/CurrencyIcon";
@@ -106,7 +107,7 @@ function getQuickConversionVariant(
       "aria-label":
         busyLabel ??
         translate(locale, "quickConversion", {
-          amount: quickConversion.amount.text,
+          amount: getAmountSnapshotText(quickConversion.amount),
           currency: getCurrencyDisplayName(quickConversion.currencyCode, locale),
         }),
       className: `group gap-1.5 text-[13px] has-[>svg]:pr-1.5 has-[>svg]:pl-2 font-semibold tabular-nums ${TRIGGER_CLASS_NAME}`,

@@ -963,11 +963,92 @@ describe("detectCurrencies with text that is not a price", () => {
 
   it("keeps a hyphen that joins a range or a word", () => {
     expect(detectCurrencies("$10-$20", { pageLocale: "en-US" })).toMatchObject([
-      { amount: 10 },
-      { amount: 20 },
+      { amount: 10, upperAmount: 20 },
     ]);
     expect(detectCurrencies("item-$5", { pageLocale: "en-US" })).toMatchObject([
       { amount: 5 },
     ]);
+  });
+});
+
+describe("detectCurrencies with price ranges", () => {
+  it.each([
+    // Ozon writes a range with an en dash and the ruble sign only after the upper end.
+    ["500–1 500 ₽", "ru-RU", 500, 1_500, "RUB"],
+    ["$10–$20", "en-US", 10, 20, "USD"],
+    ["$10 - $20", "en-US", 10, 20, "USD"],
+    ["$10–20", "en-US", 10, 20, "USD"],
+    ["€10-20", "de-DE", 10, 20, "EUR"],
+    ["10~20 USD", "en-US", 10, 20, "USD"],
+    // The magnitude written only after the upper end also scales the lower end.
+    ["10~20万円", "ja-JP", 100_000, 200_000, "JPY"],
+    ["10〜20万円", "ja-JP", 100_000, 200_000, "JPY"],
+    ["10～20万円", "ja-JP", 100_000, 200_000, "JPY"],
+    ["1万~2万円", "ja-JP", 10_000, 20_000, "JPY"],
+    ["$1–2 million", "en-US", 1_000_000, 2_000_000, "USD"],
+    // A lower end that the shared magnitude would push past the upper end stays as written.
+    ["5000～2万円", "ja-JP", 5_000, 20_000, "JPY"],
+    ["$5000–2 million", "en-US", 5_000, 2_000_000, "USD"],
+    // Repeating the symbol on the lower end still shares the magnitude of the upper end.
+    ["$1–$2 million", "en-US", 1_000_000, 2_000_000, "USD"],
+    // Ends written in minor units are compared in main units.
+    ["50¢–75¢", "en-US", 0.5, 0.75, "USD"],
+    ["$0.50–75¢", "en-US", 0.5, 0.75, "USD"],
+  ])("reads %s as one range", (text, pageLocale, amount, upperAmount, currencyCode) => {
+    expect(detectCurrencies(text, { pageLocale })).toEqual([
+      { amount, upperAmount, currencyCode, index: 0, originalText: text },
+    ]);
+  });
+
+  it("reads a range written inside a Japanese sentence", () => {
+    expect(detectCurrencies("価格は10~20万円です", { pageLocale: "ja-JP" })).toEqual([
+      {
+        amount: 100_000,
+        upperAmount: 200_000,
+        currencyCode: "JPY",
+        index: 3,
+        originalText: "10~20万円",
+      },
+    ]);
+  });
+
+  it("reports the range at its position in the selection", () => {
+    expect(detectCurrencies("Цена: 500–1 500 ₽ за штуку", { pageLocale: "ru-RU" })).toEqual(
+      [
+        {
+          amount: 500,
+          upperAmount: 1_500,
+          currencyCode: "RUB",
+          index: 6,
+          originalText: "500–1 500 ₽",
+        },
+      ],
+    );
+  });
+
+  it.each([
+    // The ends are in different currencies, so they are two prices.
+    ["$10–€20", "en-US", [10, 20]],
+    // A lower end that is not below the upper end is not a range.
+    ["$20–$10", "en-US", [20, 10]],
+    ["$10–$10", "en-US", [10, 10]],
+    ["30-20円", "ja-JP", [20]],
+    // A number joined by a hyphen to a word or a zero-padded number is not a lower end.
+    ["A-20円", "ja-JP", [20]],
+    ["03-20円", "ja-JP", [20]],
+    ["$10–20%", "en-US", [10]],
+    // A percentage is not an upper end even after a decimal or a space.
+    ["$10–20.5%", "en-US", [10]],
+    ["$10–20 %", "en-US", [10]],
+    ["AB10-20円", "ja-JP", [20]],
+    ["$20–10", "en-US", [20]],
+    ["$10–0", "en-US", [10]],
+    ["$10–05", "en-US", [10]],
+    // A bare number that belongs to the next price is not an upper end.
+    ["$10–20 €", "en-US", [10, 20]],
+  ])("does not read %s as a range", (text, pageLocale, amounts) => {
+    const detections = detectCurrencies(text, { pageLocale });
+    expect(detections.map((detection) => detection.amount)).toEqual(amounts);
+    expect(detections.every((detection) => detection.upperAmount === undefined)).toBe(true);
   });
 });

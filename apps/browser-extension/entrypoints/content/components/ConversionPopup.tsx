@@ -274,6 +274,9 @@ function ConversionDetails({
   targetEditing,
 }: ConversionDetailsProps) {
   const [amountText, setAmountText] = useState(String(detection.amount));
+  const [upperAmountText, setUpperAmountText] = useState(
+    formatUpperAmount(detection.upperAmount),
+  );
   const [currencyCode, setCurrencyCode] = useState(detection.currencyCode);
   const [view, setView] = useState<RatesScreenView>("converter");
   const checkedViewReference = useRef<HTMLButtonElement>(null);
@@ -286,11 +289,21 @@ function ConversionDetails({
           sourceTimestamp: data.sourceTimestamp,
         },
   );
-  const sourceAmount = parseConversionSourceAmount(amountText);
-  const sourceIsValid = sourceAmount !== null;
+  const sourceIsValid =
+    parseConversionSourceAmount(amountText) !== null &&
+    (upperAmountText === undefined ||
+      parseConversionSourceAmount(upperAmountText) !== null);
   const sourceResults = useMemo(
     () => data?.results.filter((result) => result.sourceIndex === 0) ?? [],
     [data],
+  );
+  const isRange = upperAmountText !== undefined;
+  const upperResults = useMemo(
+    () =>
+      isRange
+        ? (data?.results.filter((result) => result.sourceIndex === 1) ?? [])
+        : undefined,
+    [data, isRange],
   );
   const displayedTargetCurrencies = useMemo(
     () => targetCurrencies ?? sourceResults.map((result) => result.toCurrency),
@@ -305,6 +318,7 @@ function ConversionDetails({
         locale,
         results: sourceResults,
         sourceIsValid,
+        upperResults,
       }),
     [
       data,
@@ -315,6 +329,7 @@ function ConversionDetails({
       sourceIsValid,
       sourceResults,
       targetCurrencies,
+      upperResults,
     ],
   );
   const targetFallback = sourceIsValid
@@ -330,6 +345,10 @@ function ConversionDetails({
   useEffect(() => {
     setAmountText(String(detection.amount));
   }, [detection.amount]);
+
+  useEffect(() => {
+    setUpperAmountText(formatUpperAmount(detection.upperAmount));
+  }, [detection.upperAmount]);
 
   useEffect(() => {
     setCurrencyCode(detection.currencyCode);
@@ -356,21 +375,30 @@ function ConversionDetails({
 
   const ratePresentation = error === null ? (data ?? lastRatePresentation.current) : null;
 
-  const notifySourceChange = (nextAmountText: string, nextCurrency: CurrencyCode) => {
+  const notifySourceChange = (
+    nextAmountText: string,
+    nextUpperAmountText: string | undefined,
+    nextCurrency: CurrencyCode,
+  ) => {
     const nextAmount = parseConversionSourceAmount(nextAmountText);
+    const nextUpperAmount =
+      nextUpperAmountText === undefined
+        ? undefined
+        : parseConversionSourceAmount(nextUpperAmountText);
     onSourceChange?.(
-      nextAmount === null
+      nextAmount === null || nextUpperAmount === null
         ? null
         : {
             ...detection,
             amount: nextAmount,
             currencyCode: nextCurrency,
+            ...(nextUpperAmount === undefined ? {} : { upperAmount: nextUpperAmount }),
           },
     );
   };
   const changeCurrency = (nextCurrency: CurrencyCode) => {
     setCurrencyCode(nextCurrency);
-    notifySourceChange(amountText, nextCurrency);
+    notifySourceChange(amountText, upperAmountText, nextCurrency);
   };
   // Stays stable while only the amount changes, so typing does not rerender the target list.
   const renderTargetTrend = useCallback(
@@ -422,7 +450,11 @@ function ConversionDetails({
           locale={locale}
           onAmountTextChange={(nextAmountText) => {
             setAmountText(nextAmountText);
-            notifySourceChange(nextAmountText, currencyCode);
+            notifySourceChange(nextAmountText, upperAmountText, currencyCode);
+          }}
+          onUpperAmountTextChange={(nextUpperAmountText) => {
+            setUpperAmountText(nextUpperAmountText);
+            notifySourceChange(amountText, nextUpperAmountText, currencyCode);
           }}
           onCurrencyChange={changeCurrency}
           onReorderTarget={onReorderTarget}
@@ -444,10 +476,16 @@ function ConversionDetails({
           }
           targetHeadingLevel={3}
           targetTitle={translate(locale, "convertedHeading")}
+          upperAmountText={upperAmountText}
         />
       )}
     </ConversionCardFrame>
   );
+}
+
+/** Writes the upper end of a range as the text of its amount field, or nothing for one amount. */
+function formatUpperAmount(upperAmount: number | undefined): string | undefined {
+  return upperAmount === undefined ? undefined : String(upperAmount);
 }
 
 interface ConversionCardFrameProps {

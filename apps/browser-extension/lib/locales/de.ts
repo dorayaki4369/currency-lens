@@ -142,6 +142,8 @@ export const de = {
     settingsHeading: "Einstellungen",
     sourceAmount: "Betrag",
     sourceAmountInvalid: "Gib einen Betrag größer als 0 ein.",
+    sourceLowerAmount: "Mindestbetrag",
+    sourceUpperAmount: "Höchstbetrag",
     sourceCurrency: "Währung",
     sourceHeading: "Original",
     storeChrome: "Chrome Web Store",

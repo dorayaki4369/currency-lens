@@ -10,12 +10,17 @@ export function useCurrencyDetection(
   text: string,
   options: CurrencyDetectionOptions,
 ): DetectedCurrency[] {
-  const { browserLocale, pageLocale, symbolOverrides } = options;
+  const { browserLocale, pageHostname, pageLocale, symbolOverrides } = options;
 
   return useMemo(() => {
     if (text.length === 0) {
       return [];
     }
-    return detectCurrencies(text, { browserLocale, pageLocale, symbolOverrides });
-  }, [browserLocale, pageLocale, symbolOverrides, text]);
+    return detectCurrencies(text, {
+      browserLocale,
+      pageHostname,
+      pageLocale,
+      symbolOverrides,
+    });
+  }, [browserLocale, pageHostname, pageLocale, symbolOverrides, text]);
 }

@@ -44,4 +44,16 @@ describe("useCurrencyDetection", () => {
       { amount: 1_000, currencyCode: "JPY", index: 0, originalText: "¥1,000" },
     ]);
   });
+
+  it("passes the page host name to resolve an ambiguous symbol", () => {
+    const { result } = renderHook(() =>
+      useCurrencyDetection("$329", {
+        browserLocale: "ja-JP",
+        pageHostname: "www.jbhifi.com.au",
+        pageLocale: "en",
+      }),
+    );
+
+    expect(result.current).toMatchObject([{ amount: 329, currencyCode: "AUD" }]);
+  });
 });

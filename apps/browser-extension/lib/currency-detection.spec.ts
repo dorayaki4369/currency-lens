@@ -173,6 +173,68 @@ describe("detectCurrencies", () => {
     ).toBe("AUD");
   });
 
+  it.each([
+    // JB Hi-Fi declares lang="en", and a Japanese browser used to read its "$329" as USD.
+    ["$329", "www.jbhifi.com.au", "AUD"],
+    // A Norwegian price used to follow the default "kr" currency, DKK.
+    ["719,00 kr", "www.komplett.no", "NOK"],
+    ["¥279.00", "www.example.cn", "CNY"],
+    ["$25", "shop.example.ca", "CAD"],
+    ["$25", "www.mercadolibre.com.co", "COP"],
+  ])(
+    "reads %s on %s as %s when the page language has no region",
+    (text, pageHostname, currencyCode) => {
+      expect(
+        detectCurrencies(text, {
+          pageLocale: "en",
+          browserLocale: "ja-JP",
+          pageHostname,
+        })[0]?.currencyCode,
+      ).toBe(currencyCode);
+    },
+  );
+
+  it("reads the .uk domain as the United Kingdom", () => {
+    const options = { pageLocale: "ar", browserLocale: "ar-EG" };
+    expect(detectCurrencies("£5", options)[0]?.currencyCode).toBe("EGP");
+    expect(
+      detectCurrencies("£5", { ...options, pageHostname: "www.example.co.uk" })[0]
+        ?.currencyCode,
+    ).toBe("GBP");
+  });
+
+  it("prefers the region of the page language and the user's override to the domain", () => {
+    expect(
+      detectCurrencies("$10", {
+        pageLocale: "en-US",
+        pageHostname: "www.example.com.au",
+      })[0]?.currencyCode,
+    ).toBe("USD");
+    expect(
+      detectCurrencies("$10", {
+        pageLocale: "en",
+        pageHostname: "www.example.com.au",
+        symbolOverrides: { $: currencyCodeSchema.parse("NZD") },
+      })[0]?.currencyCode,
+    ).toBe("NZD");
+  });
+
+  it.each([
+    "store.example.com",
+    "example.net",
+    "www.twitch.tv",
+    "example.co",
+    "github.io",
+    "localhost",
+    "192.168.0.1",
+    "",
+  ])("does not take a region from the domain %s", (pageHostname) => {
+    expect(
+      detectCurrencies("$10", { pageLocale: "en", browserLocale: "en-CA", pageHostname })[0]
+        ?.currencyCode,
+    ).toBe("CAD");
+  });
+
   it("ignores invalid locale tags when resolving an ambiguous symbol", () => {
     expect(detectCurrencies("$10", { pageLocale: "not_a_locale" })[0]?.currencyCode).toBe(
       "USD",

@@ -82,6 +82,41 @@ const PHRASE_END_SYMBOLS: ReadonlySet<string> = new Set(["KD", "QR", "SR"]);
 const DIGIT_PATTERN = /\p{N}/u;
 const KATAKANA_PATTERN = /\p{Script_Extensions=Katakana}/u;
 const UNSPACED_SCRIPT_PATTERN = new RegExp(UNSPACED_SCRIPT_SOURCE, "u");
+const COUNTRY_CODE_DOMAIN_PATTERN = /^[a-z]{2}$/u;
+// Country-code domains that the ISO region code does not spell, such as ".uk" for GB.
+const DOMAIN_REGION_ALIASES: Readonly<Record<string, string>> = { uk: "GB" };
+// Country-code domains that sites outside the country use as generic ones, as in "github.io",
+// so they hint at the country only under a second-level domain such as ".com.co".
+const GENERIC_COUNTRY_CODE_DOMAINS: ReadonlySet<string> = new Set([
+  "ac",
+  "ai",
+  "cc",
+  "co",
+  "fm",
+  "gg",
+  "io",
+  "la",
+  "ly",
+  "me",
+  "ms",
+  "nu",
+  "sh",
+  "so",
+  "tk",
+  "to",
+  "tv",
+  "vc",
+  "ws",
+]);
+const COUNTRY_SECOND_LEVEL_DOMAINS: ReadonlySet<string> = new Set([
+  "ac",
+  "co",
+  "com",
+  "edu",
+  "gov",
+  "net",
+  "org",
+]);
 const DECIMAL_DIGIT_SETS = [
   "0123456789",
   "٠١٢٣٤٥٦٧٨٩",
@@ -104,6 +139,8 @@ export interface CurrencyDetectionOptions {
   readonly symbolOverrides?: Readonly<Record<string, CurrencyCode>> | undefined;
   readonly pageLocale?: string | undefined;
   readonly browserLocale?: string | undefined;
+  /** Host name of the page, whose country-code domain hints at the region after the page language. */
+  readonly pageHostname?: string | undefined;
 }
 
 interface NumberSeparators {
@@ -964,18 +1001,43 @@ function resolveAmbiguousCurrency(
   return defaultCurrency;
 }
 
-/** Returns explicit locale regions first and likely regions only as fallback. */
+/**
+ * Returns the page language's region, the domain's country, and the browser's region in that
+ * order, then the regions likely for language-only tags as a fallback.
+ */
 function getLocaleRegions(options: CurrencyDetectionOptions): string[] {
-  const locales = [options.pageLocale, options.browserLocale].filter(
-    (locale): locale is string => Boolean(locale),
-  );
-  const explicitRegions = locales.flatMap((locale) => getLocaleRegion(locale, false));
-  const likelyRegions = locales.flatMap((locale) => getLocaleRegion(locale, true));
-  return [...new Set([...explicitRegions, ...likelyRegions])];
+  const locales = [options.pageLocale, options.browserLocale];
+  return [
+    ...new Set([
+      ...getLocaleRegion(options.pageLocale, false),
+      ...getDomainRegion(options.pageHostname),
+      ...getLocaleRegion(options.browserLocale, false),
+      ...locales.flatMap((locale) => getLocaleRegion(locale, true)),
+    ]),
+  ];
+}
+
+/** Reads a country from a country-code top-level domain, such as AU from "www.jbhifi.com.au". */
+function getDomainRegion(hostname: string | undefined): string[] {
+  const labels = (hostname ?? "").toLowerCase().split(".");
+  const topLevel = labels.at(-1)!;
+  if (!COUNTRY_CODE_DOMAIN_PATTERN.test(topLevel)) {
+    return [];
+  }
+  if (
+    GENERIC_COUNTRY_CODE_DOMAINS.has(topLevel) &&
+    !(labels.length > 2 && COUNTRY_SECOND_LEVEL_DOMAINS.has(labels.at(-2)!))
+  ) {
+    return [];
+  }
+  return [DOMAIN_REGION_ALIASES[topLevel] ?? topLevel.toUpperCase()];
 }
 
 /** Reads a region from a locale, optionally maximizing language-only tags. */
-function getLocaleRegion(locale: string, maximize: boolean): string[] {
+function getLocaleRegion(locale: string | undefined, maximize: boolean): string[] {
+  if (locale === undefined || locale.length === 0) {
+    return [];
+  }
   try {
     const parsedLocale = new Intl.Locale(locale);
     const region = maximize ? parsedLocale.maximize().region : parsedLocale.region;

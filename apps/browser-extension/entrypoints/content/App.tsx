@@ -59,14 +59,17 @@ function ContentApplication() {
 
   const browserLocale = browser.i18n.getUILanguage();
   const uiLocale = getUiLocale(browserLocale);
-  const pageLocale = document.documentElement.lang || browserLocale;
+  // A page without lang leaves the region to its domain before the browser's language.
+  const pageLocale = document.documentElement.lang || undefined;
+  const pageHostname = window.location.hostname;
   const detectionOptions = useMemo(
     () => ({
       browserLocale,
+      pageHostname,
       pageLocale,
       symbolOverrides: config?.symbolOverrides ?? EMPTY_SYMBOL_OVERRIDES,
     }),
-    [browserLocale, config?.symbolOverrides, pageLocale],
+    [browserLocale, config?.symbolOverrides, pageHostname, pageLocale],
   );
   const detections = useCurrencyDetection(selectionText ?? "", detectionOptions);
   const middleware = useMemo(

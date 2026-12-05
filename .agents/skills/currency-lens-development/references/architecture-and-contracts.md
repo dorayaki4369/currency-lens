@@ -97,4 +97,5 @@ Content Script の換算操作は単一の `ContentApplication` が所有し、�
 - `fetchedAt`: 拡張機能が Worker から正常応答を取得した時刻です。
 - `isStale`: source timestamp から現在まで24時間以上経過している状態です。
 
-通貨記号が曖昧な場合は、ユーザーの `symbolOverrides`、ページ locale、ブラウザ locale、通貨データの既定値の順で解決します。
+通貨記号が曖昧な場合は、ユーザーの `symbolOverrides`、ページ locale の地域、ページの国別ドメイン、ブラウザ locale の地域、地域のない locale から推定した地域、通貨データの既定値の順で解決します。
+国別ドメインは `.com.au` や `.no` のような2文字のトップレベルドメインで、`.io` や `.tv` のように国外でも汎用に使われるものは `.com.co` のような第2レベルの下にある場合だけ使います。

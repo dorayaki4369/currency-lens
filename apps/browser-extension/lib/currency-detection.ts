@@ -78,15 +78,16 @@ const HYPHEN_PATTERN = /[-\uFF0D]/u;
 // Marks between the ends of a range: hyphens and dashes, "~", and the wave dashes "〜" and "～".
 const RANGE_SEPARATOR_SOURCE = String.raw`\s*[-\u2010-\u2015~\u301C\uFF0D\uFF5E]\s*`;
 // A bare lower end right before the separator, as "500–" in "500–1 500 ₽". The end may not
-// continue a word, a decimal, or a date, so "A-20円" and "12/1-500円" have no lower end.
+// continue a number or a date, so "12/1-500円" has no lower end, and the word boundary is
+// checked separately, so "A-20円" has none while "価格は10~20万円" does.
 const RANGE_LOWER_END_PATTERN = new RegExp(
-  String.raw`(?<![\p{L}\p{N}_.,/:'\u2019])(${AMOUNT_SOURCE})${RANGE_SEPARATOR_SOURCE}$`,
+  String.raw`(?<![\p{N}_.,/:'\u2019])(${AMOUNT_SOURCE})${RANGE_SEPARATOR_SOURCE}$`,
   "u",
 );
-// A bare upper end right after the separator, as "–20" in "$10–20", which a word, a digit, or a
-// percent sign may not continue.
+// A bare upper end right after the separator, as "–20" in "$10–20". A word, a percent sign, or
+// more of the number may not follow, so the "20" of "$10–20.5%" or "$10–20 %" is no upper end.
 const RANGE_UPPER_END_PATTERN = new RegExp(
-  String.raw`^${RANGE_SEPARATOR_SOURCE}(${AMOUNT_SOURCE})(?![\p{L}\p{N}_%％])`,
+  String.raw`^${RANGE_SEPARATOR_SOURCE}(${AMOUNT_SOURCE})(?![\p{L}\p{N}_%％]|[.,\s'\u2019]\p{N}|\s*[%％])`,
   "u",
 );
 const RANGE_SEPARATOR_PATTERN = new RegExp(String.raw`^${RANGE_SEPARATOR_SOURCE}$`, "u");
@@ -929,7 +930,7 @@ function joinRanges(
     const previous = joined.at(-1);
     const previousEnd = previous === undefined ? 0 : getDetectionEnd(previous);
     const withPrevious =
-      previous === undefined ? null : joinDetectedEnds(text, previous, candidate);
+      previous === undefined ? null : joinDetectedEnds(text, previous, candidate, options);
     if (withPrevious !== null) {
       joined[joined.length - 1] = withPrevious;
       continue;
@@ -951,6 +952,7 @@ function joinDetectedEnds(
   text: string,
   lower: CandidateDetection,
   upper: CandidateDetection,
+  options: CurrencyDetectionOptions,
 ): CandidateDetection | null {
   if (
     lower.upperAmount !== undefined ||
@@ -960,8 +962,15 @@ function joinDetectedEnds(
   ) {
     return null;
   }
+  // The lower end of "$1–$2 million" shares the magnitude as the bare one of "$1–2 million" does.
+  const scaledLower =
+    lower.amountText === undefined || upper.amountText === undefined
+      ? null
+      : readSharedMagnitude(lower.amountText, upper.amountText, upper, options);
+  const amount =
+    scaledLower !== null && scaledLower < upper.amount ? scaledLower : lower.amount;
   // The separator before the upper end may read as its minus sign, as in "$10 - $20".
-  return createRange(text, lower, upper.amount, getDetectionEnd(upper));
+  return { ...createRange(text, lower, upper.amount, getDetectionEnd(upper)), amount };
 }
 
 /** Joins a bare number before a detected amount, as 500 in "500–1 500 ₽", as its lower end. */
@@ -976,11 +985,14 @@ function joinBareLowerEnd(
     return null;
   }
   const lowerText = match[1]!;
+  const start = previousEnd + match.index;
+  if (!isWordBoundary(text[start - 1], lowerText[0]!)) {
+    return null;
+  }
   const lowerAmount = readBareRangeEnd(lowerText, upper.amountText, upper, options);
   if (lowerAmount === null || lowerAmount >= upper.amount) {
     return null;
   }
-  const start = previousEnd + match.index;
   return {
     ...upper,
     amount: lowerAmount,

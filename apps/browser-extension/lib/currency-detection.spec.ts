@@ -989,9 +989,26 @@ describe("detectCurrencies with price ranges", () => {
     // A lower end that the shared magnitude would push past the upper end stays as written.
     ["5000～2万円", "ja-JP", 5_000, 20_000, "JPY"],
     ["$5000–2 million", "en-US", 5_000, 2_000_000, "USD"],
+    // Repeating the symbol on the lower end still shares the magnitude of the upper end.
+    ["$1–$2 million", "en-US", 1_000_000, 2_000_000, "USD"],
+    // Ends written in minor units are compared in main units.
+    ["50¢–75¢", "en-US", 0.5, 0.75, "USD"],
+    ["$0.50–75¢", "en-US", 0.5, 0.75, "USD"],
   ])("reads %s as one range", (text, pageLocale, amount, upperAmount, currencyCode) => {
     expect(detectCurrencies(text, { pageLocale })).toEqual([
       { amount, upperAmount, currencyCode, index: 0, originalText: text },
+    ]);
+  });
+
+  it("reads a range written inside a Japanese sentence", () => {
+    expect(detectCurrencies("価格は10~20万円です", { pageLocale: "ja-JP" })).toEqual([
+      {
+        amount: 100_000,
+        upperAmount: 200_000,
+        currencyCode: "JPY",
+        index: 3,
+        originalText: "10~20万円",
+      },
     ]);
   });
 
@@ -1020,6 +1037,10 @@ describe("detectCurrencies with price ranges", () => {
     ["A-20円", "ja-JP", [20]],
     ["03-20円", "ja-JP", [20]],
     ["$10–20%", "en-US", [10]],
+    // A percentage is not an upper end even after a decimal or a space.
+    ["$10–20.5%", "en-US", [10]],
+    ["$10–20 %", "en-US", [10]],
+    ["AB10-20円", "ja-JP", [20]],
     ["$20–10", "en-US", [20]],
     ["$10–0", "en-US", [10]],
     ["$10–05", "en-US", [10]],

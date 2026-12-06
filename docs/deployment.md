@@ -55,7 +55,7 @@ Chromeへの提出はChrome Web Store API v2で行います。GitHub ActionsのO
 | `GCP_WORKLOAD_IDENTITY_PROVIDER` | `projects/428782365118/locations/global/workloadIdentityPools/github/providers/currency-lens` |
 | `GCP_SERVICE_ACCOUNT`            | service accountのメールアドレス                                                               |
 
-拡張機能IDはRepository secretの`CHROME_EXTENSION_ID`に置きます。提出前に`Require repository publishing secrets`が必須項目の欠落を検査します。
+拡張機能IDはRepository secretの`CHROME_EXTENSION_ID`に置きます。提出前に`publish Chrome package`の`Require the Chrome publishing settings`が必須項目の欠落を検査します。
 
 ### Firefox Add-ons（AMO）
 
@@ -88,36 +88,38 @@ API keyには有効期限があり、期限切れになると`publish Edge packa
 1. 利用者に見える変更を含むPull Requestで、`pnpm changeset`を実行して`.changeset/*.md`を追加します（書き方は[`.changeset/README.md`](../.changeset/README.md)）。`develop`向けPRのCIは、拡張機能のコードを変えたのにchangesetがないと失敗します。
 2. リリースするときは、`develop`から切ったブランチで`pnpm changeset version`を実行し、更新されたversionと`apps/browser-extension/CHANGELOG.md`を`develop`へのPull Requestにします。
 3. `develop`から`main`へPull Requestで昇格させます。
-4. `main`へのpushで`Publish browser extension`が起動します。`v{version}`のtagがまだない場合、`deploy Worker`の成功と公開中APIの互換性を検証したうえでChromeとFirefoxへ提出し、成功後に`v{version}`のtagとGitHub Releaseを作成します（添付は提出用ZIPとEdge用ZIP、本文はCHANGELOGの該当節）。tagが既にあれば何もしません。
-5. Edgeのsecretが登録されていれば、Chrome・Firefox提出の成功後に`publish Edge package`がEdge用ZIPを提出します（審査通過後に自動公開）。
+4. `main`へのpushで`Publish browser extension`が起動します。`v{version}`のtagがまだない場合、`deploy Worker`の成功と公開中APIの互換性を検証したうえで、`build release packages`がChrome・Firefox・Edge用ZIPとFirefox審査用のsources ZIPを作って検査し、Actions artifactの`browser-extension-{run id}`へ保存します。tagが既にあれば何もしません。
+5. ビルドが成功すると、`publish Chrome package`、`publish Firefox package`、`publish Edge package`が保存されたZIPをそれぞれのストアへ提出し、並行して`record the release on GitHub`が`v{version}`のtagとGitHub Releaseを作成します（添付は保存した4つのZIP、本文はCHANGELOGの該当節）。3つの提出jobはビルドだけに依存するため、1つのストアが失敗してもほかのストアへの提出とtagの作成は止まりません。Edgeへの提出はsecretが登録されている場合だけ行います（審査通過後に自動公開）。
 
 Repository variableの`API_ENDPOINT`を変えるときは、配布する拡張機能の接続先も変わるため、WorkerのCustom DomainとFirefox審査用の`SOURCE_CODE_REVIEW.md`も合わせて確認します。
 
 ### 手動 dry-run
 
-`Publish browser extension`を`main`から手動実行すると、提出を行わずにWorkerとの互換性、credentialの登録漏れ、成果物を確かめるdry-runになります。ChromeはOIDCからaccess tokenを取得して読み取り専用の`fetchStatus`を呼び、認証とIDの連鎖を検証します。FirefoxもAMOからadd-on情報の読み取りまで確かめます。
+`Publish browser extension`を`main`から手動実行すると、提出を行わずにWorkerとの互換性、credentialの登録漏れ、成果物を確かめるdry-runになります。ChromeはOIDCからaccess tokenを取得して読み取り専用の`fetchStatus`を呼び、認証とIDの連鎖を検証します。FirefoxはAMOからadd-on情報の読み取りまで、Edgeはsecretの登録有無まで、それぞれの提出jobで確かめます。
 
 ### 提出が途中で失敗した場合
 
-**Chrome・Firefoxの部分失敗**
+tagとGitHub Releaseはビルドの成功時点で作成されるため、一部のストアへの提出が失敗しても、次の`main`へのpushで同じversionが全ストアへ再提出されることはありません。失敗したストアは、新しいpushではなく同じrunの再実行で出し直します。
 
-ChromeとFirefoxへの提出は1つのトランザクションではないため、片方だけ成功することがあります。提出またはGitHub Releaseの作成が失敗するとtagが作られず、そのままでは`main`へpushするたびに同じversionの再提出が走ってストアに拒否されます。
+**ストアへの提出失敗**
 
-次の手順で復旧します。
+1. 失敗した提出job（`publish Chrome package`、`publish Firefox package`、`publish Edge package`）のログで原因を確かめ、credentialの期限切れや権限不足などを直します。
+2. 同じrunの「Re-run failed jobs」を実行します。失敗したjobだけが再実行され、同じrunのartifactに保存されたZIPとAMO掲載情報を提出します。成功済みのストアへは再提出されません。Edgeは前のversionが審査中の間は新規提出を受け付けないため、審査完了を待ってから再実行します。
+3. GitHubはrun開始から30日を過ぎると再実行を受け付けず、artifactも同じ30日で消えます。その場合は、GitHub Releaseに添付された同じversionのZIPを各ストアのdashboardから手動提出します（Firefoxはsources ZIPも添付します）。
 
-1. Actions artifactとChrome・Firefoxのdashboardを確認します。
-2. 未提出のストアがあれば、同じZIPをdashboardから手動提出します。
-3. 両ストアに提出済みと確認できたら、該当commitへ`gh release create v{version} --target <commit> --notes-file <CHANGELOGの該当節>`でtagとReleaseを作成します（tagを手で作るのはこの復旧時だけです）。
+**tagとReleaseの作成失敗**
 
-**Edgeの提出失敗**
+`record the release on GitHub`が失敗するとtagが作られず、そのままでは次の`main`へのpushで同じversionが全ストアへ再提出されてストアに拒否されます。原因を直して同じrunの「Re-run failed jobs」でこのjobを再実行します。再実行できない場合は、ストアの提出状況を確かめたうえで、該当commitへ`gh release create v{version} --target <commit> --notes-file <CHANGELOGの該当節>`でtagとReleaseを作成します（tagを手で作るのはこの復旧時だけです）。
 
-`publish Edge package`はChrome・Firefoxの提出やtag作成とは別jobのため、失敗してもtagとReleaseは作成済みです。API keyの期限切れなどの原因を直した後、同じrunの「Re-run failed jobs」で再実行します。前のversionが審査中の間はEdgeが新規提出を受け付けないため、審査完了を待ちます。古いrunで再実行できない場合は、GitHub Releaseの`*-edge.zip`をPartner Centerから手動提出します。
+**ビルドの失敗**
+
+`build release packages`が失敗すると、どのストアにも提出されず、tagも作られません。原因を直してPull Requestを通し、`main`への新しいpushで改めて公開します。
 
 ## ストア掲載用の宣伝画像と説明動画
 
 ### 宣伝画像とプロモーションタイル
 
-提出とdry-runのどちらでも、`render store promo images` jobが1280×800の宣伝画像をUI言語ごとに4枚生成し、Actions artifactの`store-promo-images-{run id}`へ保存します。このjobが失敗してもストア提出とGitHub Releaseは止まりませんが、run全体は失敗表示になるため、提出結果は`publish Chrome and Firefox packages`と`record the release on GitHub`で確認します。
+提出とdry-runのどちらでも、`render store promo images` jobが1280×800の宣伝画像をUI言語ごとに4枚生成し、Actions artifactの`store-promo-images-{run id}`へ保存します。このjobが失敗してもストア提出とGitHub Releaseは止まりませんが、run全体は失敗表示になるため、提出結果は各ストアの提出jobと`record the release on GitHub`で確認します。
 
 - **生成元**: E2Eが言語ごとに保存するレビュー用画像から切り抜くため、そのversionの実際の画面が反映されます。グラフはE2E起動時にローカルWorkerへ書き込むテスト用履歴で描くため、宣伝画像で換算する通貨を変えるときは`apps/browser-extension/test/e2e/global-setup.ts`の`HISTORY_RATES`にも通貨を足します。
 - **ストアへの反映**: 自動化していないため、必要なときにartifactから取り出して各ストアのdashboardで差し替えます（Chrome Web Storeは言語ごとに登録可能、Firefox Add-onsは1組のみ）。

@@ -1,58 +1,46 @@
-# Release
+# Release（Agent が守る制約）
 
-Workflow の挙動は `.github/workflows/`、GitHub の設定はリポジトリの Settings、リポジトリの外で行う作業は `docs/deployment.md` が正本です。
-この文書は、リリースに関わる作業で Agent が守る条件だけをまとめます。
+Workflow の挙動は `.github/workflows/`、GitHub の設定はリポジトリの Settings、リポジトリ外での初期設定や障害復旧手順は `docs/deployment.md` が正本です。
+このファイルには、リリース関連の作業で Agent が守る条件と禁止事項だけをまとめます。
 
-## ブランチ
+## ブランチとマージ
 
-1. `feature/*` から `develop` へ Pull Request を作ります。
-2. 必須 CI を通し、未解決の conversation をなくしてから merge commit で取り込みます。
-3. `develop` から `main` へ Pull Request を作ります。
-4. 必須 CI を通し、merge commit で `main` へ取り込みます。
+- `feature/*` → `develop`、`develop` → `main` のいずれも、必須 CI を通し未解決の conversation をなくしてから **merge commit** で取り込みます。
+- **squash merge は使いません**。merge 済みブランチの上に切ったブランチで同じ変更が別 commit として残り、conflict の原因になるためです。
 
-squash merge は使いません。
-merge 済みのブランチの上に作ったブランチで同じ変更が別の commit として残り、conflict の原因になるためです。
+## Worker デプロイ
 
-## Worker
-
-- Worker は `ci.yml` の `deploy Worker` がデプロイします。Cloudflare Workers Builds の Git 連携は使いません。
+- Worker のデプロイは `ci.yml` の `deploy Worker` が担当します。Cloudflare Workers Builds の Git 連携は使いません。
 - Cloudflare の認証情報は `production` Environment の secret だけに置き、Repository secrets には置きません。
 - `OPEN_EXCHANGE_RATE_APP_ID` は Cloudflare Worker secret だけに置きます。
+- デプロイ失敗時の復旧は `docs/deployment.md` の「デプロイが失敗した場合」に従います。
 
-デプロイが失敗したときは、`docs/deployment.md` の「デプロイが失敗した場合」に従います。
+## Changesets とバージョン管理
 
-## ブラウザストア
+- `package.json` の version、`CHANGELOG.md`、git tag、GitHub Release を手で編集・作成しません（障害復旧で tag を作る例外手順を除く）。
+- 拡張機能のコードを変える Pull Request には `pnpm changeset` で changeset を付けます。`packages/currency` の変更が拡張機能の振る舞いを変える場合も `@cl/browser-extension` の changeset を書きます。
+- version を上げるときは、`pnpm changeset version` の結果を `develop` への Pull Request にします。
 
-version は Changesets が決め、`publish-extension.yml` が `main` への push で `v{version}` の tag がない version だけを提出し、成功後に tag と GitHub Release を作ります。
-`package.json` の version、`CHANGELOG.md`、tag、GitHub Release を手で作ったり書き換えたりしません。version を上げるときは `pnpm changeset version` の結果を `develop` への Pull Request にします。
-拡張機能のコードを変える Pull Request には changeset を付けます。`packages/currency` の変更が拡張機能の振る舞いを変える場合も、`@cl/browser-extension` の changeset を書きます。
-提出前の検査は `publish-extension.yml` が行うので、検査を省く手順を作りません。
-手動実行は dry-run だけにし、本番提出へ切り替える入力を足しません。同じ version を二重に提出しないためです。
-ストア掲載用の宣伝画像は、`publish-extension.yml` の `render store promo images` job が UI の言語ごとのレビュー用画像から作り、言語別のフォルダで Actions artifact に保存します。リポジトリへ画像をコミットせず、ストアへの掲載は人間が行います。
-ストアの掲載文と AMO の掲載設定の正本は `apps/browser-extension/store/listing/` です。
-名前と短い説明は `public/_locales` の manifest 文言が正本です。
-AMO の掲載情報は、`publish-extension.yml` が `store/amo-metadata.ts` で正本から作り、`--firefox-amo-metadata-file` で提出のたびに上書きします。
-Chrome Web Store と Edge Add-ons の詳細説明だけは、人間が dashboard へ反映します。
-Edge への提出は `publish Edge package` job が Chrome・Firefox の提出の後に行い、tag の作成を待たせません。Edge の secret がない間は提出を飛ばします。
-UI の文言や機能を変えたときは、掲載文と `store/promo-copy.ts` の宣伝画像の文言も同じ変更に合わせます。
-UI の言語を追加するときは、`lib/locales/`、`public/_locales/`、`store/listing/`、`store/amo-metadata.ts` の対応表、`store/promo-copy.ts` をそろえて追加します。
+## ブラウザストア提出と掲載資産
 
-### API の互換性
+- `publish-extension.yml` は `main` への push で `v{version}` の tag がない version だけを提出し、成功後に tag と GitHub Release を作ります。提出前の検査を省く手順を作りません。
+- `publish-extension.yml` の手動実行は dry-run のみに保ち、本番提出へ切り替える入力を足しません（二重提出防止のため）。
+- Edge への提出は `publish Edge package` job が Chrome・Firefox 提出の後に行い、tag 作成を待たせません。Edge の secret が未設定の間は提出をスキップします。
+- ストア掲載文と AMO 設定の正本は `apps/browser-extension/store/listing/`、名前と短い説明の正本は `public/_locales` です。AMO の掲載情報は `store/amo-metadata.ts` により提出のたびに上書きされます（Chrome と Edge の詳細説明は人間が dashboard へ反映）。
+- 宣伝画像は `render store promo images` job が Actions artifact へ保存します。生成画像をリポジトリへコミットしません。
+- UI の文言や機能を変えたら掲載文と `store/promo-copy.ts` も同期します。UI 言語を追加するときは `lib/locales/`、`public/_locales/`、`store/listing/`、`store/amo-metadata.ts`、`store/promo-copy.ts` を一式そろえます。
 
-`/v1/latest` の `base`、`rates`、`timestamp` は後方互換に保ちます。
-項目の追加も破壊的変更として扱い、`/v2/latest` のような新しい route へ分けます。
+## 互換性と Firefox sources ZIP
 
-### Firefox の sources ZIP
+- `/v1/latest` の `base`、`rates`、`timestamp` は後方互換に保ち、項目追加も含めて破壊的変更は新しい route へ分けます。
+- Firefox の審査用 sources ZIP に秘密情報を含めず、展開先で `pnpm install --frozen-lockfile` と Firefox 版ビルドが再現できることを確かめます。
 
-sources ZIP に秘密情報を含めません。
-展開した先で `pnpm install --frozen-lockfile` と Firefox 版のビルドを再現できることを確かめます。
+## 人間が行うこと（Agent は行わない）
 
-## 人間が行うこと
+次の作業は Agent が実行せず、必要になった時点で人間へ依頼します。
 
-Agent は次の作業を行わず、必要になったら人間に依頼します。
-
-- R2 bucket、Custom Domain の初回設定
-- Cloudflare の API token の発行と、`production` Environment への secret の登録
-- ストアの credentials を GitHub Actions の Repository secrets に登録すること
-- 各ストアの初回 listing、説明、画像、プライバシー項目、公開範囲の設定
-- 旧 route を廃止するかどうかの判断（対応する配布済み拡張機能が使われなくなったことを確かめてから判断します）
+- R2 bucket と Custom Domain の初回設定
+- Cloudflare API token の発行と、`production` Environment への secret 登録
+- 各ストアの credentials の取得と、GitHub Actions の Repository secrets 登録
+- 各ストアの初回 listing、詳細説明（Chrome・Edge）、宣伝画像、プライバシー項目、公開範囲の設定
+- 旧 route の廃止時期の判断（対応する配布済み拡張機能が使われなくなったことを確認したうえで判断）

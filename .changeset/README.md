@@ -1,7 +1,6 @@
 # Changesets
 
-拡張機能（`@cl/browser-extension`）の利用者に見える変更を含む Pull Request では、このディレクトリへ changeset を1つ追加します。
-リポジトリ直下で `pnpm changeset` を実行し、変更の種類と説明を入力すると作れます。
+拡張機能（`@cl/browser-extension`）の利用者に見える変更を含むPull Requestでは、リポジトリ直下で`pnpm changeset`を実行してchangesetを1件追加します。
 
 ```markdown
 ---
@@ -11,10 +10,12 @@
 換算カードで長い通貨名が切れないようにしました。
 ```
 
-- 変更の種類は、不具合の修正なら `patch`、機能の追加なら `minor`、既存の使い方を壊す変更なら `major` にします。
-- 説明は CHANGELOG と GitHub Release にそのまま載るため、利用者が読んで分かる日本語で書きます。
-- 拡張機能の version を持つのは `@cl/browser-extension` だけです。`packages/currency` の変更が拡張機能の振る舞いを変える場合も、`@cl/browser-extension` の changeset を書きます。
-- Worker、CI、文書、テストだけの変更には不要です。
-- 拡張機能のコードを変えても利用者に見える変化がない場合（リファクタリング、ビルド設定の整理など）は、`pnpm changeset --empty` で空の changeset を追加します。CI はこれで通り、version と CHANGELOG は変わりません。
+## 書き方と対象
 
-リリースの手順は `docs/deployment.md` にあります。
+- **変更の種類**: 不具合修正は`patch`、機能追加は`minor`、後方非互換な変更は`major`を選びます。
+- **説明文**: CHANGELOGとGitHub Releaseにそのまま掲載されるため、利用者が読んで分かる日本語で書きます。
+- **`packages/currency`の変更**: 拡張機能のversionを持つのは`@cl/browser-extension`だけです。`packages/currency`の変更が拡張機能の振る舞いを変える場合も、`@cl/browser-extension`のchangesetを書きます。
+- **不要な変更**: Worker、CI、文書、テストだけの変更にはchangesetは不要です。
+- **利用者に見えない拡張機能コード変更**: リファクタリングやビルド設定整理などで拡張機能のコードを変える場合は、`pnpm changeset --empty`で空のchangesetを追加します（CIを通しつつ、versionとCHANGELOGは変わりません）。
+
+リリース全体の流れは[デプロイとストア公開](../docs/deployment.md#公開手順)にあります。

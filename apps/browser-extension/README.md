@@ -126,4 +126,4 @@ API_ENDPOINT=https://cl.dryk.net pnpm -C apps/browser-extension zip:firefox
 API_ENDPOINT=https://cl.dryk.net pnpm -C apps/browser-extension zip:edge
 ```
 
-ストア提出は`main`へのpushを起点にGitHub Actionsが実行し、提出成功後にtagとGitHub Releaseを作成します。初回設定と公開手順は[デプロイとストア公開](../../docs/deployment.md)にあります。
+ストア提出は`main`へのpushを起点にGitHub Actionsが実行し、ビルド成功後にtagとGitHub Releaseを作成します。初回設定と公開手順は[デプロイとストア公開](../../docs/deployment.md)にあります。

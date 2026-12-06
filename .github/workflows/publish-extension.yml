@@ -123,12 +123,15 @@ jobs:
     env:
       API_ENDPOINT: ${{ vars.API_ENDPOINT }}
     steps:
+      # preflight has verified that github.sha is the head of main, so this is the same commit as
+      # source_sha. Naming the event commit keeps the code that fills the dependency cache visibly
+      # the default branch's own.
       - name: Check out the release
         uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-          ref: ${{ needs.preflight.outputs.source_sha }}
+          ref: ${{ github.sha }}
 
       - &reject-environment-files
         name: Reject environment files

@@ -8,7 +8,7 @@ export const RATE_SOURCE_URL = "https://openexchangerates.org/";
 export const REPOSITORY_URL = "https://github.com/dorayaki4369/currency-lens";
 
 const CHROME_REVIEW_URL =
-  "https://chromewebstore.google.com/detail/cfpmgblhfmfomcgkpkghcgkcfblbpgkm/reviews";
+  "https://chromewebstore.google.com/detail/njogcdgiffcmekoicidimafmhlicpdha/reviews";
 // AMO shows the rating form on the listing page rather than the review list.
 const FIREFOX_REVIEW_URL = "https://addons.mozilla.org/firefox/addon/currency-lens/";
 

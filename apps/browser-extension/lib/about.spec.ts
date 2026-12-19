@@ -5,7 +5,7 @@ describe("store review link", () => {
   it("points each build target at the store that distributes it", () => {
     expect(getStoreReviewLink("chrome")).toEqual({
       storeNameKey: "storeChrome",
-      url: "https://chromewebstore.google.com/detail/cfpmgblhfmfomcgkpkghcgkcfblbpgkm/reviews",
+      url: "https://chromewebstore.google.com/detail/njogcdgiffcmekoicidimafmhlicpdha/reviews",
     });
     expect(getStoreReviewLink("firefox")).toEqual({
       storeNameKey: "storeFirefox",

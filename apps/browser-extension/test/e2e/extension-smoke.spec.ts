@@ -82,7 +82,7 @@ test("the built popup shows its version, store review link, and bundled licenses
   ).toBeVisible();
   await expect(popup.getByRole("link", { name: localized.review })).toHaveAttribute(
     "href",
-    "https://chromewebstore.google.com/detail/cfpmgblhfmfomcgkpkghcgkcfblbpgkm/reviews",
+    "https://chromewebstore.google.com/detail/njogcdgiffcmekoicidimafmhlicpdha/reviews",
   );
 
   await saveReviewScreenshot(popup, "e2e-popup-about");

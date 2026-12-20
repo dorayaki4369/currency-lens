@@ -28,7 +28,7 @@ describe("popup about route", () => {
       target: "_blank",
     });
     expect(readLink("Write a review on Chrome Web Store (opens in a new tab)").href).toBe(
-      "https://chromewebstore.google.com/detail/cfpmgblhfmfomcgkpkghcgkcfblbpgkm/reviews",
+      "https://chromewebstore.google.com/detail/njogcdgiffcmekoicidimafmhlicpdha/reviews",
     );
     expect(readLink("Source code (opens in a new tab)").href).toBe(
       "https://github.com/dorayaki4369/currency-lens",

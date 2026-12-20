@@ -1,5 +1,11 @@
 # @cl/browser-extension
 
+## 1.2.1
+
+### Patch Changes
+
+- 7262056: 「このアプリについて」の「Chrome ウェブストアでレビューを書く」が、Currency Lensのレビューページを開くようにしました。
+
 ## 1.2.0
 
 ### Minor Changes

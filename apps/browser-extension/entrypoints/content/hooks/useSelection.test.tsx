@@ -84,7 +84,17 @@ describe("useSelection", () => {
     });
 
     expect(clearTimeout).toHaveBeenCalledOnce();
-    expect(getSelection).not.toHaveBeenCalled();
+    // Only the initial read on mount; the canceled debounce never reads again.
+    expect(getSelection).toHaveBeenCalledOnce();
+  });
+
+  it("reads a selection that already exists when the hook mounts", () => {
+    const rect = new DOMRect(1, 2, 3, 4);
+    vi.spyOn(window, "getSelection").mockReturnValue(selectionWith({ rect, text: "€5" }));
+
+    const { result } = renderHook(() => useSelection(25));
+
+    expect(result.current).toEqual({ rect, text: "€5" });
   });
 
   it("removes the listener when no read is pending", () => {

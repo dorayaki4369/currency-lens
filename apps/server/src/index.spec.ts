@@ -255,6 +255,51 @@ function createCache(cached?: Response) {
   };
 }
 
+describe("latest rates edge cache", () => {
+  it("stores both routes under the v1 key for five minutes", async () => {
+    const dependencies = createDependencies();
+    const cache = createCache();
+    dependencies.getResponseCache.mockReturnValue(cache as unknown as Cache);
+    const app = createApp(dependencies);
+
+    const response = await app.request("/latest?ignored=1", {}, createBindings());
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("application/json");
+    const [cacheKey, stored] = cache.put.mock.calls.at(0) as unknown as [Request, Response];
+    expect(new URL(cacheKey.url).pathname).toBe("/v1/latest");
+    expect(new URL(cacheKey.url).search).toBe("");
+    expect(stored.headers.get("Cache-Control")).toBe("public, max-age=300");
+    await expect(stored.json()).resolves.toEqual(await response.json());
+  });
+
+  it("answers from the edge cache without reading R2", async () => {
+    const dependencies = createDependencies();
+    dependencies.getResponseCache.mockReturnValue(
+      createCache(new Response(JSON.stringify({ cached: true }))) as unknown as Cache,
+    );
+    const app = createApp(dependencies);
+
+    const response = await app.request("/v1/latest", {}, createBindings());
+
+    await expect(response.json()).resolves.toEqual({ cached: true });
+    expect(dependencies.getLatestRates).not.toHaveBeenCalled();
+  });
+
+  it("does not cache an unavailable response", async () => {
+    const dependencies = createDependencies();
+    const cache = createCache();
+    dependencies.getResponseCache.mockReturnValue(cache as unknown as Cache);
+    dependencies.getLatestRates.mockRejectedValue(new Error("R2 down"));
+    const app = createApp(dependencies);
+
+    const response = await app.request("/v1/latest", {}, createBindings());
+
+    expect(response.status).toBe(503);
+    expect(cache.put).not.toHaveBeenCalled();
+  });
+});
+
 describe("rate history API", () => {
   it("rejects malformed queries before reading R2", async () => {
     const dependencies = createDependencies();

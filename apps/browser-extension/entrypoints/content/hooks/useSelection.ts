@@ -52,6 +52,8 @@ export function useSelection(
     };
 
     document.addEventListener("selectionchange", handleSelectionChange);
+    // The lens mounts lazily on the first selection, which may already exist at this point.
+    readSelection();
     return () => {
       document.removeEventListener("selectionchange", handleSelectionChange);
       if (timeoutId !== undefined) {

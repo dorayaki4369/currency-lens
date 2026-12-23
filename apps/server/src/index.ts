@@ -26,8 +26,8 @@ const defaultDependencies: LatestRatesDependencies = {
   logError: (message, metadata) => console.error(message, metadata),
 };
 
-/** History responses change at most hourly, so edge copies may be reused briefly. */
-const HISTORY_CACHE_CONTROL = "public, max-age=300";
+/** Rates and history change at most hourly, so edge copies may be reused briefly. */
+const EDGE_CACHE_CONTROL = "public, max-age=300";
 
 /** Returns whether a browser origin is allowed to read the public rates API. */
 function allowExtensionOrigin(origin: string): string {
@@ -82,40 +82,44 @@ export function createApp(dependencies: LatestRatesDependencies = defaultDepende
   );
 
   /** Serves the stable v1 contract on both its versioned and legacy routes. */
-  const serveLatestRates = async (c: Context<{ Bindings: CloudflareBindings }>) => {
-    let data: Awaited<ReturnType<typeof getLatestOxrResponse>>;
-
-    try {
-      data = await dependencies.getLatestRates(c.env);
-    } catch (error) {
-      dependencies.logError(
-        "Failed to read the latest exchange rates from R2",
-        toErrorMetadata(error),
-      );
-      return c.json({ error: "Rates not available" }, 503);
-    }
-
-    if (!data) {
-      const appId = c.env.OPEN_EXCHANGE_RATE_APP_ID?.trim();
-      if (!appId) {
-        return c.json({ error: "Rates not available" }, 503);
-      }
+  const serveLatestRates = (c: Context<{ Bindings: CloudflareBindings }>) => {
+    // Both routes return the same body, so they share one edge copy without a query.
+    const cacheUrl = new URL("/v1/latest", c.req.url);
+    return serveWithEdgeCache(c, new Request(cacheUrl), "latest rates", async () => {
+      let data: Awaited<ReturnType<typeof getLatestOxrResponse>>;
 
       try {
-        data = await seedLatestRates(c.env, appId);
+        data = await dependencies.getLatestRates(c.env);
       } catch (error) {
         dependencies.logError(
-          "Failed to seed the latest exchange rates",
+          "Failed to read the latest exchange rates from R2",
           toErrorMetadata(error),
         );
         return c.json({ error: "Rates not available" }, 503);
       }
-    }
 
-    return c.json({
-      rates: data.rates,
-      timestamp: data.timestamp,
-      base: data.base,
+      if (!data) {
+        const appId = c.env.OPEN_EXCHANGE_RATE_APP_ID?.trim();
+        if (!appId) {
+          return c.json({ error: "Rates not available" }, 503);
+        }
+
+        try {
+          data = await seedLatestRates(c.env, appId);
+        } catch (error) {
+          dependencies.logError(
+            "Failed to seed the latest exchange rates",
+            toErrorMetadata(error),
+          );
+          return c.json({ error: "Rates not available" }, 503);
+        }
+      }
+
+      return JSON.stringify({
+        rates: data.rates,
+        timestamp: data.timestamp,
+        base: data.base,
+      });
     });
   };
 
@@ -132,14 +136,38 @@ export function createApp(dependencies: LatestRatesDependencies = defaultDepende
       return c.json({ error: "Invalid history query" }, 400);
     }
 
-    // The edge cache only saves work; its failures must not change the response.
-    const cache = dependencies.getResponseCache();
     const cacheUrl = new URL(c.req.url);
     cacheUrl.search = new URLSearchParams({
       resolution: query.data.resolution,
       symbols: query.data.symbols.toSorted().join(","),
     }).toString();
-    const cacheKey = new Request(cacheUrl);
+    return serveWithEdgeCache(c, new Request(cacheUrl), "history", async () => {
+      try {
+        return JSON.stringify(
+          await dependencies.readHistory(c.env.DATA_BUCKET, query.data, dependencies.now()),
+        );
+      } catch (error) {
+        dependencies.logError(
+          "Failed to read the exchange rate history from R2",
+          toErrorMetadata(error),
+        );
+        return c.json({ error: "History not available" }, 503);
+      }
+    });
+  });
+
+  /**
+   * Answers from the edge cache, or produces a JSON body and stores it there. A produced
+   * Response is an error and is returned without caching. The edge cache only saves work,
+   * so its failures never change the response.
+   */
+  async function serveWithEdgeCache(
+    c: Context<{ Bindings: CloudflareBindings }>,
+    cacheKey: Request,
+    label: string,
+    produce: () => Promise<string | Response>,
+  ): Promise<Response> {
+    const cache = dependencies.getResponseCache();
     try {
       const cached = await cache?.match(cacheKey);
       if (cached) {
@@ -147,22 +175,14 @@ export function createApp(dependencies: LatestRatesDependencies = defaultDepende
       }
     } catch (error) {
       dependencies.logError(
-        "Failed to read the history response cache",
+        `Failed to read the ${label} response cache`,
         toErrorMetadata(error),
       );
     }
 
-    let body: string;
-    try {
-      body = JSON.stringify(
-        await dependencies.readHistory(c.env.DATA_BUCKET, query.data, dependencies.now()),
-      );
-    } catch (error) {
-      dependencies.logError(
-        "Failed to read the exchange rate history from R2",
-        toErrorMetadata(error),
-      );
-      return c.json({ error: "History not available" }, 503);
+    const body = await produce();
+    if (body instanceof Response) {
+      return body;
     }
 
     try {
@@ -171,18 +191,18 @@ export function createApp(dependencies: LatestRatesDependencies = defaultDepende
         new Response(body, {
           headers: {
             "Content-Type": "application/json",
-            "Cache-Control": HISTORY_CACHE_CONTROL,
+            "Cache-Control": EDGE_CACHE_CONTROL,
           },
         }),
       );
     } catch (error) {
       dependencies.logError(
-        "Failed to store the history response cache",
+        `Failed to store the ${label} response cache`,
         toErrorMetadata(error),
       );
     }
     return c.body(body, 200, { "Content-Type": "application/json" });
-  });
+  }
 
   return app;
 }

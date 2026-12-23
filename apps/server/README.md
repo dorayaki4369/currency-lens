@@ -43,6 +43,7 @@ R2の`latest.json`を再検証し、`base`・`rates`・`timestamp`を返しま�
 
 - **R2が空のとき**: `OPEN_EXCHANGE_RATE_APP_ID`が設定されていれば最初のリクエストで取得・保存して返します（同一インスタンス内の同時リクエストは1回に統合）。
 - **エラー時（`503`）**: R2の読み取り・検証に失敗した場合、またはR2が空でsecret未設定・初回取得失敗の場合に`503`を返します。破損データは自動上書きしません。
+- 成功した応答はCache APIで5分間キャッシュします（両routeとも`/v1/latest`をキーにし、クエリは無視、`503`はキャッシュしない、キャッシュの読み書き失敗時は無視）。Cron Triggerの更新後、最大5分間は直前のレートを返します。
 
 #### `GET /v1/history?resolution=hourly|daily&symbols=JPY,EUR`
 

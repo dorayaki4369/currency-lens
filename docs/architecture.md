@@ -83,7 +83,7 @@ R2は外部へ公開しません。拡張機能側の外部通信・レートキ
 
 1. 1時間ごとのCron Triggerが`packages/oxr`経由でOpen Exchange Ratesの`latest.json`を取得し、HTTP状態・JSON・通貨コード・正の有限レート・base・提供時刻を検証します。OXRが追加した未知の通貨コードも、形式と値が妥当なら受け入れます。
 2. R2へ提供元時刻別のアーカイブを書き、そのあとで`latest.json`を更新します。アーカイブより先に`latest.json`は書きません。
-3. `GET /v1/latest`と旧`GET /latest`はR2の`latest.json`を再検証し、`base`・`rates`・`timestamp`だけを返します。
+3. `GET /v1/latest`と旧`GET /latest`はR2の`latest.json`を再検証し、`base`・`rates`・`timestamp`だけを返します。成功した応答はCache APIで5分間保持します。
 4. 同じCron Triggerがアーカイブから履歴の集約ファイル（1時間ごと121時間分とUTCの日次終値）を更新します。集約に失敗しても手順2の保存は取り消しません。`GET /v1/history`は集約ファイルを検証し、要求された最大6通貨のUSD基準系列を返します（詳細は[Worker README](../apps/server/README.md)）。
 
 R2が空でWorker secretがある場合は、最初のリクエストが手順1〜2を実行して初期データを作ります。同一Workerインスタンスで初回リクエストが重なっても取得は1回にまとめます。保存済みデータがある場合は、提供時刻が古くてもR2の値を返します。

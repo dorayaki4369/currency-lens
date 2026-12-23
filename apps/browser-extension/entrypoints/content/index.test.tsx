@@ -41,6 +41,8 @@ vi.mock("wxt/utils/content-script-ui/shadow-root", () => ({
 }));
 
 afterEach(() => {
+  document.getSelection()?.removeAllRanges();
+  document.body.replaceChildren();
   vi.resetModules();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
@@ -68,7 +70,8 @@ describe("content script entrypoint", () => {
     if (definition === undefined) {
       throw new Error("Content script definition was not registered");
     }
-    const context = { id: "content-context" };
+    const context = { id: "content-context", isInvalid: false };
+    selectText("$10");
     await definition.main(context);
 
     expect(definition.cssInjectionMode).toBe("ui");
@@ -97,3 +100,58 @@ describe("content script entrypoint", () => {
     expect(mocks.unmount).toHaveBeenCalledOnce();
   });
 });
+
+describe("content script lazy mount", () => {
+  it("creates the overlay only after the first non-empty selection", async () => {
+    const definition = await loadDefinition();
+    mocks.createShadowRootUi.mockResolvedValue({ mount: mocks.mount });
+
+    const running = definition.main({ isInvalid: false });
+    document.dispatchEvent(new Event("selectionchange"));
+    await Promise.resolve();
+    expect(mocks.createShadowRootUi).not.toHaveBeenCalled();
+
+    selectText("€5");
+    document.dispatchEvent(new Event("selectionchange"));
+    await running;
+
+    expect(mocks.createShadowRootUi).toHaveBeenCalledOnce();
+    expect(mocks.mount).toHaveBeenCalledOnce();
+  });
+
+  it("skips the overlay when the context was invalidated while waiting", async () => {
+    const definition = await loadDefinition();
+    selectText("$10");
+
+    await definition.main({ isInvalid: true });
+
+    expect(mocks.createShadowRootUi).not.toHaveBeenCalled();
+  });
+});
+
+/** Imports the entrypoint and returns the definition it registers. */
+async function loadDefinition(): Promise<ContentDefinition> {
+  const definitions: ContentDefinition[] = [];
+  vi.stubGlobal("defineContentScript", (value: ContentDefinition) => {
+    definitions.push(value);
+    return value;
+  });
+  await import("@/entrypoints/content/index");
+  const definition = definitions[0];
+  if (definition === undefined) {
+    throw new Error("Content script definition was not registered");
+  }
+  return definition;
+}
+
+/** Selects the contents of a new paragraph holding the given text. */
+function selectText(text: string): void {
+  const paragraph = document.createElement("p");
+  paragraph.textContent = text;
+  document.body.append(paragraph);
+  const range = document.createRange();
+  range.selectNodeContents(paragraph);
+  const selection = document.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+}

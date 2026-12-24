@@ -1,5 +1,5 @@
 import type { CurrencyCode } from "@cl/currency";
-import { z } from "zod/v4";
+import * as z from "zod/mini";
 import { currencyCodeSchema } from "@/lib/currency";
 
 export const RATE_HISTORY_RESOLUTIONS = ["hourly", "daily"] as const;
@@ -10,37 +10,36 @@ export const RATE_HISTORY_CACHE_TTL_MS = 5 * 60 * 1_000;
 const MAX_RATE_HISTORY_SLOTS = 1_000;
 const RATE_HISTORY_FETCH_TIMEOUT_MS = 10_000;
 const HISTORY_BASE_CURRENCY = "USD";
-const rateHistoryCodeSchema = z.string().regex(/^[A-Z0-9][A-Z0-9_]{1,31}$/u);
+const rateHistoryCodeSchema = z.string().check(z.regex(/^[A-Z0-9][A-Z0-9_]{1,31}$/u));
 
 export const rateHistoryResolutionSchema = z.enum(RATE_HISTORY_RESOLUTIONS);
 
-export const rateHistoryQuerySchema = z
-  .object({
-    resolution: rateHistoryResolutionSchema,
-    symbols: z
-      .array(currencyCodeSchema)
-      .min(1)
-      .max(MAX_RATE_HISTORY_SYMBOLS)
-      .refine(
-        (symbols) => new Set(symbols).size === symbols.length,
-        "History symbols must be unique",
-      ),
-  })
-  .strict();
+export const rateHistoryQuerySchema = z.strictObject({
+  resolution: rateHistoryResolutionSchema,
+  symbols: z.array(currencyCodeSchema).check(
+    z.minLength(1),
+    z.maxLength(MAX_RATE_HISTORY_SYMBOLS),
+    z.refine(
+      (symbols) => new Set(symbols).size === symbols.length,
+      "History symbols must be unique",
+    ),
+  ),
+});
 
 /** Mirrors the Worker's `GET /v1/history` body; the Worker owns the canonical schema. */
 export const rateHistorySchema = z
-  .object({
+  .strictObject({
     base: z.literal(HISTORY_BASE_CURRENCY),
     resolution: rateHistoryResolutionSchema,
     start: z.iso.datetime(),
     rates: z.record(
       rateHistoryCodeSchema,
-      z.array(z.number().positive().nullable()).min(1).max(MAX_RATE_HISTORY_SLOTS),
+      z
+        .array(z.nullable(z.number().check(z.positive())))
+        .check(z.minLength(1), z.maxLength(MAX_RATE_HISTORY_SLOTS)),
     ),
   })
-  .strict()
-  .superRefine(validateAlignedSeries);
+  .check(z.superRefine(validateAlignedSeries));
 
 export type RateHistoryResolution = z.infer<typeof rateHistoryResolutionSchema>;
 export type RateHistoryQuery = z.infer<typeof rateHistoryQuerySchema>;
@@ -144,7 +143,7 @@ export function createRateHistoryCache(
 /** Rejects series that cannot share one time axis. */
 function validateAlignedSeries(
   value: { readonly rates: Readonly<Record<string, readonly (number | null)[]>> },
-  context: z.RefinementCtx,
+  context: z.core.$RefinementCtx,
 ): void {
   const lengths = new Set(Object.values(value.rates).map((series) => series.length));
   if (lengths.size > 1) {

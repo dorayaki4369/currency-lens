@@ -1,5 +1,5 @@
 import type { CurrencyCode } from "@cl/currency";
-import { z } from "zod/v4";
+import * as z from "zod/mini";
 import {
   getSignificantFractionDigits,
   MAX_AMOUNT_FRACTION_DIGITS,
@@ -17,74 +17,64 @@ export const RATE_STALE_AFTER_MS = 24 * 60 * 60 * 1_000;
 const MAX_CRYPTO_FRACTION_DIGITS = 8;
 const MIN_CRYPTO_FRACTION_DIGITS = 5;
 const RATE_FETCH_TIMEOUT_MS = 10_000;
-const rateCodeSchema = z.string().regex(/^[A-Z0-9][A-Z0-9_]{1,31}$/u);
+const rateCodeSchema = z.string().check(z.regex(/^[A-Z0-9][A-Z0-9_]{1,31}$/u));
 const rateValuePattern = /^(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/u;
-const finiteRateValueStringSchema = z
-  .string()
-  .regex(rateValuePattern)
-  .refine((value) => Number.isFinite(Number(value)));
+const finiteRateValueStringSchema = z.string().check(
+  z.regex(rateValuePattern),
+  z.refine((value) => Number.isFinite(Number(value))),
+);
+const conversionSourceIndexSchema = z
+  .int()
+  .check(z.minimum(0), z.maximum(MAX_CONVERSION_AMOUNTS - 1));
 
-export const exchangeRateValueSchema = z
-  .union([z.number().positive(), z.string().min(1)])
-  .transform(normalizeExchangeRate);
+export const exchangeRateValueSchema = z.pipe(
+  z
+    .union([z.number().check(z.positive()), z.string().check(z.minLength(1))])
+    .check(z.superRefine(validateExchangeRate)),
+  z.transform(normalizeExchangeRate),
+);
 
 export const latestRatesApiResponseSchema = z
-  .object({
+  .strictObject({
     base: currencyCodeSchema,
     rates: z.record(rateCodeSchema, exchangeRateValueSchema),
-    timestamp: z.number().int().positive().max(10_000_000_000),
+    timestamp: z.int().check(z.positive(), z.maximum(10_000_000_000)),
   })
-  .strict()
-  .superRefine(validateUnitBaseRate);
+  .check(z.superRefine(validateUnitBaseRate));
 
 export const exchangeRateCacheSchema = z
-  .object({
+  .strictObject({
     base: currencyCodeSchema,
     rates: z.record(rateCodeSchema, exchangeRateValueSchema),
-    sourceTimestamp: z.number().int().nonnegative(),
-    fetchedAt: z.number().int().nonnegative(),
+    sourceTimestamp: z.int().check(z.nonnegative()),
+    fetchedAt: z.int().check(z.nonnegative()),
   })
-  .strict()
-  .superRefine(validateUnitBaseRate);
+  .check(z.superRefine(validateUnitBaseRate));
 
-export const rateWarningSchema = z
-  .object({
-    code: z.literal("RATES_STALE"),
-    message: z.string().min(1),
-  })
-  .strict();
+export const rateWarningSchema = z.strictObject({
+  code: z.literal("RATES_STALE"),
+  message: z.string().check(z.minLength(1)),
+});
 
-export const convertedResultSchema = z
-  .object({
-    status: z.literal("converted"),
-    sourceIndex: z
-      .number()
-      .int()
-      .min(0)
-      .max(MAX_CONVERSION_AMOUNTS - 1),
-    amount: z.number().positive(),
-    fromCurrency: currencyCodeSchema,
-    toCurrency: currencyCodeSchema,
-    convertedAmount: finiteRateValueStringSchema,
-    rate: finiteRateValueStringSchema,
-    fractionDigits: z.number().int().min(0).max(MAX_AMOUNT_FRACTION_DIGITS),
-  })
-  .strict();
+export const convertedResultSchema = z.strictObject({
+  status: z.literal("converted"),
+  sourceIndex: conversionSourceIndexSchema,
+  amount: z.number().check(z.positive()),
+  fromCurrency: currencyCodeSchema,
+  toCurrency: currencyCodeSchema,
+  convertedAmount: finiteRateValueStringSchema,
+  rate: finiteRateValueStringSchema,
+  fractionDigits: z.int().check(z.minimum(0), z.maximum(MAX_AMOUNT_FRACTION_DIGITS)),
+});
 
-export const unavailableResultSchema = z
-  .object({
-    status: z.literal("unavailable"),
-    sourceIndex: z
-      .number()
-      .int()
-      .min(0)
-      .max(MAX_CONVERSION_AMOUNTS - 1),
-    amount: z.number().positive(),
-    fromCurrency: currencyCodeSchema,
-    toCurrency: currencyCodeSchema,
-    reason: z.enum(["RATE_UNAVAILABLE", "AMOUNT_OUT_OF_RANGE"]),
-  })
-  .strict();
+export const unavailableResultSchema = z.strictObject({
+  status: z.literal("unavailable"),
+  sourceIndex: conversionSourceIndexSchema,
+  amount: z.number().check(z.positive()),
+  fromCurrency: currencyCodeSchema,
+  toCurrency: currencyCodeSchema,
+  reason: z.enum(["RATE_UNAVAILABLE", "AMOUNT_OUT_OF_RANGE"]),
+});
 
 export const conversionResultSchema = z.discriminatedUnion("status", [
   convertedResultSchema,
@@ -291,11 +281,14 @@ function validateConversionBatch(
   }
 }
 
-/** Normalizes a number-or-string API rate into a stable positive string. */
-function normalizeExchangeRate(value: number | string, context: z.RefinementCtx): string {
+/** Rejects API rates that are not positive finite decimal numbers. */
+function validateExchangeRate(
+  value: number | string,
+  context: z.core.$RefinementCtx<number | string>,
+): void {
   if (typeof value === "string" && !rateValuePattern.test(value)) {
     context.addIssue({ code: "custom", message: "Exchange rates must be decimal numbers" });
-    return z.NEVER;
+    return;
   }
   const rate = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(rate) || rate <= 0) {
@@ -303,15 +296,18 @@ function normalizeExchangeRate(value: number | string, context: z.RefinementCtx)
       code: "custom",
       message: "Exchange rates must be positive finite numbers",
     });
-    return z.NEVER;
   }
+}
+
+/** Normalizes a validated number-or-string API rate into a stable positive string. */
+function normalizeExchangeRate(value: number | string): string {
   return typeof value === "number" ? value.toString() : value;
 }
 
 /** Rejects incomplete or internally inconsistent base-rate datasets. */
 function validateUnitBaseRate(
   value: { readonly base: CurrencyCode; readonly rates: Readonly<Record<string, string>> },
-  context: z.RefinementCtx,
+  context: z.core.$RefinementCtx,
 ): void {
   const baseRate = value.rates[value.base];
   if (baseRate === undefined || Number(baseRate) !== 1) {

@@ -1,4 +1,4 @@
-import { z } from "zod/v4";
+import * as z from "zod/mini";
 import { MAX_FAVORITE_CURRENCIES, configSchema, currencyCodeSchema } from "@/lib/currency";
 import {
   MAX_CONVERSION_AMOUNTS,
@@ -23,128 +23,114 @@ export const messageTypes = {
   SET_CHART_COLORS: "SET_CHART_COLORS",
 } as const;
 
-const failureResponseSchema = z
-  .object({
-    success: z.literal(false),
-    error: z.string().min(1),
-  })
-  .strict();
+const failureResponseSchema = z.strictObject({
+  success: z.literal(false),
+  error: z.string().check(z.minLength(1)),
+});
 
-const rateMetadataSchema = z
-  .object({
-    base: currencyCodeSchema,
-    sourceTimestamp: z.number().int().nonnegative(),
-    fetchedAt: z.number().int().nonnegative(),
-    isStale: z.boolean(),
-    warnings: z.array(rateWarningSchema).max(1),
-  })
-  .strict();
+const rateMetadataSchema = z.strictObject({
+  base: currencyCodeSchema,
+  sourceTimestamp: z.int().check(z.nonnegative()),
+  fetchedAt: z.int().check(z.nonnegative()),
+  isStale: z.boolean(),
+  warnings: z.array(rateWarningSchema).check(z.maxLength(1)),
+});
 
-const conversionAmountSchema = z
-  .object({
-    amount: z.number().positive(),
-    currencyCode: currencyCodeSchema,
-  })
-  .strict();
+const conversionAmountSchema = z.strictObject({
+  amount: z.number().check(z.positive()),
+  currencyCode: currencyCodeSchema,
+});
 
-const targetCurrenciesSchema = z
-  .array(currencyCodeSchema)
-  .min(1)
-  .max(MAX_FAVORITE_CURRENCIES)
-  .refine(
+const targetCurrenciesSchema = z.array(currencyCodeSchema).check(
+  z.minLength(1),
+  z.maxLength(MAX_FAVORITE_CURRENCIES),
+  z.refine(
     (codes) => new Set(codes).size === codes.length,
     "Target currencies must be unique",
-  );
+  ),
+);
 
-export const getConfigRequestSchema = z
-  .object({ type: z.literal(messageTypes.GET_CONFIG) })
-  .strict();
+export const getConfigRequestSchema = z.strictObject({
+  type: z.literal(messageTypes.GET_CONFIG),
+});
 
 export const getConfigResponseSchema = z.union([
-  z.object({ success: z.literal(true), data: configSchema }).strict(),
+  z.strictObject({ success: z.literal(true), data: configSchema }),
   failureResponseSchema,
 ]);
 
-export const setConfigRequestSchema = z
-  .object({
-    type: z.literal(messageTypes.SET_CONFIG),
-    payload: configSchema,
-  })
-  .strict();
+export const setConfigRequestSchema = z.strictObject({
+  type: z.literal(messageTypes.SET_CONFIG),
+  payload: configSchema,
+});
 
 export const setConfigResponseSchema = z.union([
-  z.object({ success: z.literal(true), data: configSchema }).strict(),
+  z.strictObject({ success: z.literal(true), data: configSchema }),
   failureResponseSchema,
 ]);
 
-export const convertCurrenciesRequestSchema = z
-  .object({
-    type: z.literal(messageTypes.CONVERT_CURRENCIES),
-    payload: z
-      .object({
-        amounts: z.array(conversionAmountSchema).min(1).max(MAX_CONVERSION_AMOUNTS),
-        targetCurrencies: targetCurrenciesSchema,
-      })
-      .strict(),
-  })
-  .strict();
+export const convertCurrenciesRequestSchema = z.strictObject({
+  type: z.literal(messageTypes.CONVERT_CURRENCIES),
+  payload: z.strictObject({
+    amounts: z
+      .array(conversionAmountSchema)
+      .check(z.minLength(1), z.maxLength(MAX_CONVERSION_AMOUNTS)),
+    targetCurrencies: targetCurrenciesSchema,
+  }),
+});
 
 export const convertCurrenciesResponseSchema = z.union([
-  z
-    .object({
-      success: z.literal(true),
-      data: rateMetadataSchema.extend({
-        results: z
-          .array(conversionResultSchema)
-          .max(MAX_CONVERSION_AMOUNTS * MAX_FAVORITE_CURRENCIES),
-      }),
-    })
-    .strict(),
+  z.strictObject({
+    success: z.literal(true),
+    data: z.extend(rateMetadataSchema, {
+      results: z
+        .array(conversionResultSchema)
+        .check(z.maxLength(MAX_CONVERSION_AMOUNTS * MAX_FAVORITE_CURRENCIES)),
+    }),
+  }),
   failureResponseSchema,
 ]);
 
-export const getRatesRequestSchema = z
-  .object({ type: z.literal(messageTypes.GET_RATES) })
-  .strict();
+export const getRatesRequestSchema = z.strictObject({
+  type: z.literal(messageTypes.GET_RATES),
+});
 
 export const getRatesResponseSchema = z.union([
-  z
-    .object({
-      success: z.literal(true),
-      data: rateMetadataSchema.extend({ rates: exchangeRateCacheSchema.shape.rates }),
-    })
-    .strict(),
+  z.strictObject({
+    success: z.literal(true),
+    data: z.extend(rateMetadataSchema, { rates: exchangeRateCacheSchema.shape.rates }),
+  }),
   failureResponseSchema,
 ]);
 
-export const getRateHistoryRequestSchema = z
-  .object({
-    type: z.literal(messageTypes.GET_RATE_HISTORY),
-    payload: rateHistoryQuerySchema,
-  })
-  .strict();
+export const getRateHistoryRequestSchema = z.strictObject({
+  type: z.literal(messageTypes.GET_RATE_HISTORY),
+  payload: rateHistoryQuerySchema,
+});
 
 export const getRateHistoryResponseSchema = z.union([
-  z.object({ success: z.literal(true), data: rateHistorySchema }).strict(),
+  z.strictObject({ success: z.literal(true), data: rateHistorySchema }),
   failureResponseSchema,
 ]);
 
-export const getChartColorsRequestSchema = z
-  .object({ type: z.literal(messageTypes.GET_CHART_COLORS) })
-  .strict();
+export const getChartColorsRequestSchema = z.strictObject({
+  type: z.literal(messageTypes.GET_CHART_COLORS),
+});
 
-export const setChartColorsRequestSchema = z
-  .object({
-    type: z.literal(messageTypes.SET_CHART_COLORS),
-    // One direction at a time; null returns it to the locale default.
-    payload: z
-      .object({ color: hexColorSchema.nullable(), direction: z.enum(CHANGE_DIRECTIONS) })
-      .strict(),
-  })
-  .strict();
+export const setChartColorsRequestSchema = z.strictObject({
+  type: z.literal(messageTypes.SET_CHART_COLORS),
+  // One direction at a time; null returns it to the locale default.
+  payload: z.strictObject({
+    color: z.nullable(hexColorSchema),
+    direction: z.enum(CHANGE_DIRECTIONS),
+  }),
+});
 
 const chartColorsResponseSchema = z.union([
-  z.object({ success: z.literal(true), data: chartColorSettingsSchema.strict() }).strict(),
+  z.strictObject({
+    success: z.literal(true),
+    data: z.strictObject(chartColorSettingsSchema.shape),
+  }),
   failureResponseSchema,
 ]);
 
@@ -183,7 +169,10 @@ export type MessageResponse =
   | GetRateHistoryResponse
   | ChartColorsResponse;
 
-const responseSchemaByMessageType: Record<Message["type"], z.ZodType<MessageResponse>> = {
+const responseSchemaByMessageType: Record<
+  Message["type"],
+  z.ZodMiniType<MessageResponse>
+> = {
   [messageTypes.CONVERT_CURRENCIES]: convertCurrenciesResponseSchema,
   [messageTypes.GET_CONFIG]: getConfigResponseSchema,
   [messageTypes.GET_RATES]: getRatesResponseSchema,

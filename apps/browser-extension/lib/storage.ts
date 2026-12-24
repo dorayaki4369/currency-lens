@@ -1,4 +1,4 @@
-import { z } from "zod/v4";
+import * as z from "zod/mini";
 import {
   MAX_FAVORITE_CURRENCIES,
   configSchema,
@@ -24,28 +24,24 @@ export const CHART_COLORS_KEY = "chartColors";
 
 const storedSymbolOverridesSchema = z.record(z.string(), currencyCodeSchema);
 
-const previousConfigSchema = configSchema.extend({
+const previousConfigSchema = z.extend(configSchema, {
   symbolOverrides: storedSymbolOverridesSchema,
   showCurrencyIcon: z.boolean(),
   showCurrencyCode: z.boolean(),
 });
 
-const legacySymbolConfigSchema = z
-  .object({
-    favorites: z.array(currencyCodeSchema),
-    defaultConversions: storedSymbolOverridesSchema,
-    theme: z.enum(["light", "dark", "system"]),
-    showCurrencyIcon: z.boolean(),
-    showCurrencyCode: z.boolean(),
-  })
-  .loose();
+const legacySymbolConfigSchema = z.looseObject({
+  favorites: z.array(currencyCodeSchema),
+  defaultConversions: storedSymbolOverridesSchema,
+  theme: z.enum(["light", "dark", "system"]),
+  showCurrencyIcon: z.boolean(),
+  showCurrencyCode: z.boolean(),
+});
 
-const legacyExchangeRateCacheSchema = z
-  .object({
-    rates: exchangeRateCacheSchema.shape.rates,
-    timestamp: z.number().int().nonnegative(),
-  })
-  .loose();
+const legacyExchangeRateCacheSchema = z.looseObject({
+  rates: exchangeRateCacheSchema.shape.rates,
+  timestamp: z.int().check(z.nonnegative()),
+});
 
 const DEFAULT_FAVORITES = ["USD"] as const satisfies readonly CurrencyCode[];
 
@@ -188,8 +184,7 @@ export function parseStoredConfig(storedValue: unknown): Config | null {
 /** Keeps at least one conversion target when storage holds an empty list from an earlier version. */
 function restoreEmptyFavorites(value: unknown): unknown {
   const stored = z
-    .object({ favorites: z.array(z.unknown()).length(0) })
-    .loose()
+    .looseObject({ favorites: z.array(z.unknown()).check(z.length(0)) })
     .safeParse(value);
   return stored.success ? { ...stored.data, favorites: [...DEFAULT_FAVORITES] } : value;
 }

@@ -1,4 +1,4 @@
-import { z } from "zod/v4";
+import * as z from "zod/mini";
 import type { TranslationKey } from "@/lib/i18n";
 import type { TrendDirection } from "@/lib/rate-series";
 
@@ -25,15 +25,15 @@ export interface TrendColor extends ChartColor {
 
 export type TrendPalette = Readonly<Record<TrendDirection, TrendColor>>;
 
-export const hexColorSchema = z
-  .string()
-  .regex(/^#[\da-f]{6}$/iu)
-  .transform((value) => value.toLowerCase());
+export const hexColorSchema = z.pipe(
+  z.string().check(z.regex(/^#[\da-f]{6}$/iu)),
+  z.transform((value: string) => value.toLowerCase()),
+);
 
 /** User choices per direction; a missing direction keeps the default. */
 export const chartColorSettingsSchema = z.object({
-  down: hexColorSchema.optional(),
-  up: hexColorSchema.optional(),
+  down: z.optional(hexColorSchema),
+  up: z.optional(hexColorSchema),
 });
 
 export type ChartColorSettings = z.infer<typeof chartColorSettingsSchema>;

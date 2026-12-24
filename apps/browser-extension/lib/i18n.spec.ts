@@ -12,6 +12,7 @@ import {
   translate,
   type TranslationKey,
 } from "@/lib/i18n";
+import { clearIntlCache } from "@/lib/intl-cache";
 import { en } from "@/lib/locales/en";
 
 /** Lists the named placeholders of a message so translations cannot drop or rename them. */
@@ -22,6 +23,8 @@ function placeholders(message: string): string[] {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  // Formatters built from a stubbed Intl must not answer the next test.
+  clearIntlCache();
 });
 
 describe("UI localization", () => {

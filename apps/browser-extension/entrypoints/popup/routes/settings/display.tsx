@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { type Config, configSchema } from "@/lib/currency";
+import { type Config, parseTheme } from "@/lib/currency";
 import { useId } from "react";
 import { translate, type UiLocale } from "@/lib/i18n";
 import { Stack } from "@/components/layout/Stack";
@@ -61,7 +61,7 @@ function DisplaySettings({ config, locale, updateConfig }: DisplaySettingsProps)
                 onValueChange={(value) => {
                   updateConfig((current) => ({
                     ...current,
-                    theme: configSchema.shape.theme.catch(current.theme).parse(value),
+                    theme: parseTheme(value, current.theme),
                   }));
                 }}
                 value={config.theme}

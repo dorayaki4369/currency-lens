@@ -1,6 +1,7 @@
 import { currencies } from "@cl/currency";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  parseTheme,
   configSchema,
   getAmbiguousCurrencySymbolGroups,
   getCurrencyCodes,
@@ -98,6 +99,14 @@ describe("configuration validation", () => {
     );
     expect(Object.keys(symbolOverrides)).toHaveLength(33);
     expect(configSchema.safeParse({ ...baseConfig, symbolOverrides }).success).toBe(false);
+  });
+});
+
+describe("parseTheme", () => {
+  it("accepts a known theme and keeps the fallback for anything else", () => {
+    expect(parseTheme("dark", "light")).toBe("dark");
+    expect(parseTheme("sepia", "light")).toBe("light");
+    expect(parseTheme(undefined, "system")).toBe("system");
   });
 });
 

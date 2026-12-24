@@ -1,5 +1,5 @@
 import { currencies, symbols, type CurrencyCode } from "@cl/currency";
-import { z } from "zod/v4";
+import * as z from "zod/mini";
 
 export const MAX_FAVORITE_CURRENCIES = 5;
 
@@ -7,32 +7,37 @@ const currencyCodeSet: ReadonlySet<string> = new Set(
   currencies.map((currency) => currency.code),
 );
 
-export const currencyCodeSchema = z
-  .string()
-  .refine(isKnownCurrencyCode, "Unsupported currency code");
+export const currencyCodeSchema = z.custom<CurrencyCode>(
+  (value) => typeof value === "string" && isKnownCurrencyCode(value),
+  "Unsupported currency code",
+);
 
-const favoriteCurrenciesSchema = z
-  .array(currencyCodeSchema)
-  .min(1)
-  .max(MAX_FAVORITE_CURRENCIES)
-  .refine(
+const favoriteCurrenciesSchema = z.array(currencyCodeSchema).check(
+  z.minLength(1),
+  z.maxLength(MAX_FAVORITE_CURRENCIES),
+  z.refine(
     (codes) => new Set(codes).size === codes.length,
     "Conversion target currencies must be unique",
-  );
+  ),
+);
 
 const symbolOverridesSchema = z
-  .record(z.string().min(1).max(16), currencyCodeSchema)
-  .superRefine(validateSymbolOverrides);
+  .record(z.string().check(z.minLength(1), z.maxLength(16)), currencyCodeSchema)
+  .check(z.superRefine(validateSymbolOverrides));
 
-export const configSchema = z
-  .object({
-    favorites: favoriteCurrenciesSchema,
-    symbolOverrides: symbolOverridesSchema,
-    theme: z.enum(["light", "dark", "system"]),
-  })
-  .strict();
+export const configSchema = z.strictObject({
+  favorites: favoriteCurrenciesSchema,
+  symbolOverrides: symbolOverridesSchema,
+  theme: z.enum(["light", "dark", "system"]),
+});
 
 export type Config = z.infer<typeof configSchema>;
+
+/** Reads a theme choice, keeping the current theme for a value outside the known set. */
+export function parseTheme(value: unknown, fallback: Config["theme"]): Config["theme"] {
+  const theme = configSchema.shape.theme.safeParse(value);
+  return theme.success ? theme.data : fallback;
+}
 
 export interface CurrencySymbolDefinition {
   readonly token: string;
@@ -201,7 +206,7 @@ function buildAmbiguousSymbolGroups(): AmbiguousCurrencySymbolGroup[] {
 /** Ensures overrides refer to known symbols and one of each symbol's candidate currencies. */
 function validateSymbolOverrides(
   overrides: Record<string, CurrencyCode>,
-  context: z.RefinementCtx,
+  context: z.core.$RefinementCtx<Record<string, CurrencyCode>>,
 ): void {
   if (Object.keys(overrides).length > 32) {
     context.addIssue({

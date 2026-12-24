@@ -13,6 +13,7 @@ Fonctionnalités
 - Modifier et reconvertir : changez le montant ou la devise d’origine directement dans la carte.
 - Fenêtre de la barre d’outils : saisissez un montant et une devise pour les convertir directement, et ajoutez, retirez ou réordonnez vos devises.
 - Graphiques de l’évolution des taux : dans la fenêtre de la barre d’outils et dans la carte, suivez l’évolution des taux de vos devises sur des périodes de 1 jour à 1 an, ou comparez leurs variations sur un même graphique.
+- 185 devises au choix : monnaies du monde entier, cryptomonnaies comme le Bitcoin et métaux précieux comme l’or.
 - Taux de change récents d’Open Exchange Rates, avec un avertissement s’ils sont anciens.
 - Interface en français, anglais, japonais, chinois simplifié, chinois traditionnel, coréen, espagnol, allemand et portugais du Brésil, selon la langue du navigateur.
 

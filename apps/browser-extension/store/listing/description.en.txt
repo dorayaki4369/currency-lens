@@ -13,6 +13,7 @@ Features
 - Edit and re-convert: change the amount or the source currency right in the card.
 - Toolbar popup: type any amount and currency to convert it directly, and add, remove or reorder your currencies.
 - Rate history charts: in the toolbar popup and the card, see how the rates of your currencies have moved over periods from 1 day to 1 year, or compare the changes of all of them on one chart.
+- 185 currencies to choose from: world currencies plus cryptocurrencies such as Bitcoin and precious metals such as gold.
 - Latest exchange rates from Open Exchange Rates, with a warning if they are out of date.
 - Interface in English, Japanese, Simplified and Traditional Chinese, Korean, Spanish, French, German and Brazilian Portuguese, following your browser language.
 

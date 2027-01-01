@@ -1,6 +1,7 @@
 import type { UiLocale } from "@/lib/i18n";
 import type { RateHistoryResolution } from "@/lib/rate-history";
 import type { RatePeriod } from "@/lib/rate-series";
+import { getNumberFormat } from "@/lib/intl-cache";
 
 const MINUS_SIGN = "−";
 const MAX_RATE_FRACTION_DIGITS = 10;
@@ -29,7 +30,7 @@ export function formatRate(
   locale: UiLocale,
   fractionDigits: number = getRateFractionDigits(value),
 ): string {
-  return new Intl.NumberFormat(locale, {
+  return getNumberFormat(locale, {
     maximumFractionDigits: fractionDigits,
     minimumFractionDigits: fractionDigits,
   }).format(value);

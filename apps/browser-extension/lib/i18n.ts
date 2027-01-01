@@ -8,6 +8,7 @@ import { ko } from "@/lib/locales/ko";
 import { ptBR } from "@/lib/locales/pt-BR";
 import { zhCN } from "@/lib/locales/zh-CN";
 import { zhTW } from "@/lib/locales/zh-TW";
+import { getDisplayNames, getNumberFormat } from "@/lib/intl-cache";
 
 export type { TranslationKey } from "@/lib/locales/en";
 
@@ -105,9 +106,7 @@ export function getCurrencyDisplayName(currencyCode: string, locale: UiLocale): 
     return override;
   }
   try {
-    return (
-      new Intl.DisplayNames([locale], { type: "currency" }).of(currencyCode) ?? currencyCode
-    );
+    return getDisplayNames(locale, { type: "currency" }).of(currencyCode) ?? currencyCode;
   } catch {
     return currencyCode;
   }
@@ -120,7 +119,7 @@ export function getRegionDisplayNames(
   limit = 3,
 ): string {
   try {
-    const displayNames = new Intl.DisplayNames([locale], { type: "region" });
+    const displayNames = getDisplayNames(locale, { type: "region" });
     return regionCodes
       .slice(0, limit)
       .map((regionCode) => displayNames.of(regionCode) ?? regionCode)
@@ -143,7 +142,7 @@ export function formatCurrencyAmount(
   };
   const numericValue = Number(value);
   try {
-    return new Intl.NumberFormat(locale, {
+    return getNumberFormat(locale, {
       ...digits,
       currency: currencyCode,
       currencyDisplay: "narrowSymbol",
@@ -151,13 +150,13 @@ export function formatCurrencyAmount(
     }).format(numericValue);
   } catch {
     // Intl accepts only three-letter codes, so codes such as DASH are appended instead.
-    return `${new Intl.NumberFormat(locale, digits).format(numericValue)} ${currencyCode}`;
+    return `${getNumberFormat(locale, digits).format(numericValue)} ${currencyCode}`;
   }
 }
 
 /** Returns the mark the locale writes between the ends of a number range, as "～" in Japanese. */
 export function getRangeSeparator(locale: UiLocale): string {
-  return new Intl.NumberFormat(locale)
+  return getNumberFormat(locale)
     .formatRangeToParts(1, 2)
     .filter((part) => part.source === "shared")
     .map((part) => part.value)
@@ -175,7 +174,7 @@ export function formatConvertedAmount(value: string, locale: UiLocale): string {
   }
   const fractionDigits = getSignificantFractionDigits(numericValue, 2);
   try {
-    const formatter = new Intl.NumberFormat(locale, {
+    const formatter = getNumberFormat(locale, {
       maximumFractionDigits: fractionDigits,
       minimumFractionDigits: fractionDigits,
     });
